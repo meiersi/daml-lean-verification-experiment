@@ -332,3 +332,50 @@ decided and why.
 - **Noticed.** `archiveHolding` does not re-check the template, unlike Daml's
   typed `archive`. That is harmless, because it runs only on an id that
   `fetchHoldingView` has just checked. The docstring says so.
+
+## 2026-11-15 — Stage 1 done: the ownership corollary; retrospective (REVIEW POINT)
+
+- **Done.** `Stage1.ownership`, a corollary of `balance_change` plus the
+  authorization facts of a successful command (`exec1_create_ok`,
+  `exec1_archive_ok`, `exec1_exercise_ok` in `LedgerLemmas`). In a commit by
+  `r ≠ p`, `p`'s balance is unchanged, except when `r` accepts `p`'s offer
+  to `r`, and then it falls by the offered amount. Proved; its wording
+  awaits review, so it is not pinned.
+- **Stage 1, against its "done when":**
+  - The ported Daml tests pass on the stripped-down module.
+  - `balance_change` is proved for all transfer choices, and the ownership
+    corollary is proved.
+  - The Lean test runs through the transfer: bob accepts and the holding
+    changes owner.
+- **Retrospective: what worked.**
+  1. Commands in, actions out. The model is executable, every ported test
+     runs in Lean, and conformance holds by construction.
+  2. A per-choice `balanceDelta` clause, agreed up front. The statement grew
+     one clause per choice without new review rounds. Each clause reads
+     "created minus consumed", like its body.
+  3. `_ok` lemmas, one per `Update` primitive and per helper. Each turns a
+     successful run into equations, so a body proof follows the body line by
+     line (`TransferFactory_Transfer` is about 30 lines).
+  4. Maintainer review turned an over-general open-world tree statement into
+     a short, exact, checkable equation.
+- **What to change before Stage 2.**
+  1. **Lift the skeleton into `Ledger`.** `applyCommit_balance`,
+     `reachable_wf` and the per-choice dispatch (`exercise_balance`) are
+     generic, apart from the clauses. A `Ledger` theorem should say: if every
+     body changes a sum by its clause and preserves `WF`, then every commit
+     does. Each stage then proves only its body lemmas.
+  2. **Move the Daml stdlib helpers** (`require`, `requireMatchExpected`, the
+     deadline assertions) and their `_ok` lemmas into
+     `SpliceLean/Daml/`, for reuse in later stages.
+  3. **Interfaces (Stage 2) reopen `Holding`.** Under D8 (closed package
+     set), which packages are vetted decides what "any `Holding`" means. With
+     only the token-standard API packages and TestTokenV1 vetted, the
+     fake-holding question (journal, Stage 1 step 1) has no attacker
+     template. With any further vetted implementation of `Holding`, it does.
+     That choice is the maintainer's, and it decides whether supply
+     (`balance_change` summed over parties) still holds.
+  4. **Single requester (D9)** rules out the Daml tests' two-party mint.
+     Lifting it changes `applyCommit` and the ownership corollary, whose
+     hypothesis becomes `p ∉ requesters`. `balance_change` itself does not
+     mention the requester.
+- **Awaiting review:** the end of Stage 1, and the wording of `ownership`.

@@ -93,6 +93,59 @@ theorem sumBy_remove (f : T → Rat) {s : State T} (h : s.WF) {cid : ContractId}
 
 end State
 
+theorem mem_of_subset {xs ys : List Daml.Party} (h : subset xs ys = true) {x : Daml.Party}
+    (hx : x ∈ xs) : x ∈ ys := by
+  simp only [subset, List.all_eq_true, decide_eq_true_eq] at h
+  exact h x hx
+
+theorem mem_of_sameParties {xs ys : List Daml.Party} (h : sameParties xs ys = true) {y : Daml.Party}
+    (hy : y ∈ ys) : y ∈ xs := by
+  simp only [sameParties, Bool.and_eq_true] at h
+  exact mem_of_subset h.2 hy
+
+section Exec1
+variable {Ch : Type} [Template T] [Choices T Ch] {e : Env} {s s' : State T} {a : Action T Ch}
+
+/-- What a successful create command implies: its signatories authorize it. -/
+theorem exec1_create_ok {t : T} (h : exec1 e s (.create t) = .ok (s', a)) :
+    subset (Template.signatories t) e.authorizers = true := by
+  simp only [exec1] at h
+  cases ha : authorized (Template.signatories t) e.authorizers <;> simp [ha] at h
+  simp only [authorized, Bool.and_eq_true] at ha
+  exact ha.2
+
+/-- What a successful archive command implies: the actors are the
+signatories, and they authorize it. -/
+theorem exec1_archive_ok {cid : ContractId} {actors : List Daml.Party}
+    (h : exec1 e s (.archive cid actors) = .ok (s', a)) :
+    ∃ t, s.lookup cid = some t ∧ sameParties actors (Template.signatories t) = true ∧
+      subset actors e.authorizers = true := by
+  simp only [exec1] at h
+  split at h
+  · cases h
+  rename_i t hl
+  cases hs : sameParties actors (Template.signatories t) <;> simp [hs] at h
+  cases ha : authorized actors e.authorizers <;> simp [ha] at h
+  simp only [authorized, Bool.and_eq_true] at ha
+  exact ⟨t, hl, hs, ha.2⟩
+
+/-- What a successful exercise command implies: the actors are the choice's
+controllers, and they authorize it. -/
+theorem exec1_exercise_ok {cid : ContractId} {ch : Ch} {actors : List Daml.Party}
+    (h : exec1 e s (.exercise cid ch actors) = .ok (s', a)) :
+    ∃ t, s.lookup cid = some t ∧ sameParties actors (Choices.controllers t ch) = true ∧
+      subset actors e.authorizers = true := by
+  simp only [exec1] at h
+  split at h
+  · cases h
+  rename_i t hl
+  cases hs : sameParties actors (Choices.controllers t ch) <;> simp [hs] at h
+  cases ha : authorized actors e.authorizers <;> simp [ha] at h
+  simp only [authorized, Bool.and_eq_true] at ha
+  exact ⟨t, hl, hs, ha.2⟩
+
+end Exec1
+
 namespace Update
 
 variable {Ch α β : Type}

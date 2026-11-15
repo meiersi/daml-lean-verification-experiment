@@ -106,3 +106,30 @@ are what those expressions simplify to.
 **Reachability.** `_hs : Reachable …` is not expected to be needed for
 Stage 1, because the claim is about one step. Keep it for the form the brief
 asks for and for later stages?
+
+## Status (end of Stage 1)
+
+- **`balance_change` is proved** for every Stage 1 command and choice, with
+  the clauses as planned. Axioms: `[propext, Classical.choice, Quot.sound]`.
+  It is pinned.
+- **`ownership` is proved** as a corollary of `balance_change` and the
+  authorization checks (`Ownership.lean`, end of file):
+
+  ```lean
+  theorem ownership (p : Party) (i : InstrumentId) ...
+      (hs : Reachable TestToken Choice s) (hc : applyCommit s c = .ok (s', tx))
+      (hp : c.requester ≠ p) :
+      balance p i s' = balance p i s ∨
+      ∃ cid actors o, c.cmd = .exercise cid .TransferInstruction_Accept actors ∧
+        s.lookup cid = some (.tokenTransferOffer o) ∧
+        o.transfer.sender = p ∧ o.transfer.receiver = c.requester ∧ o.transfer.instrumentId = i ∧
+        balance p i s' = balance p i s - o.transfer.amount
+  ```
+
+  In words: in a commit by someone else, `p`'s balance is unchanged, unless
+  the requester accepts an offer that `p` sent them, and then it falls by
+  exactly the offered amount. The doc described it in words before; this
+  exact wording is new and **awaits review**. It is not pinned yet.
+- **The happy-path transfer runs in Lean** (`tests/SpliceLeanTests/Stage1.lean`):
+  the admin mints and transfers to alice, alice sends bob 10, and bob accepts.
+  Every ported Daml test has a Lean counterpart.
