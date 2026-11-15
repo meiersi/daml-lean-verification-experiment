@@ -58,3 +58,48 @@ decided and why.
   `decide`. That is fine for tests; proofs use `grind`/`simp`.
 - **Decided.** Plain Lean files, not the `module` system: at this size, the
   `@[expose]` bookkeeping that con-leche carries buys nothing.
+
+## 2026-11-15 — Stage 1, step 1: stripped-down Daml and ported tests (REVIEW POINT)
+
+- **Done.** `daml/stage1/`: `Splice.Testing.Tokens.TestTokenV1`, a single
+  module depending only on daml-stdlib, holding `Token`,
+  `TokenTransferOffer` and `TokenRules` with all six transfer choices, plus
+  `consumeHoldingAmount`, `transferHoldingView` and the `require` helpers.
+  All 14 transfer tests of `TestTransferInstructionV1.daml` are ported, with
+  the same names and the same expected failures, and pass under `dpm test`.
+  The module header says what was stripped and why, and every inlined piece
+  cites its source line.
+- **Checked the tests discriminate.** Two mutations of the token (dropping
+  the lock check in `consumeHoldingAmount`; making accept create the token
+  for the sender) each fail exactly the test that covers them.
+- **Decided, awaiting review:**
+  1. **Interfaces closed.** `ContractId Holding` becomes
+     `HoldingCid = TokenCid | TokenTransferOfferCid`, the two implementations
+     in this module. The interface choices become template choices, with the
+     interface's controllers and consumption and the implementation's bodies.
+  2. **Dropped:** allocations; `meta`/`extraArgs`/`Metadata` (carried
+     through, never inspected); the wallet-only `TransferInstructionView` and
+     status.
+  3. **Kept,** although they do not move holdings:
+     `TransferInstruction_Update` (always fails) and
+     `TransferFactory_PublicFetch` (nonconsuming, controller `actor`). That
+     way every transfer choice is mirrored and nothing has to be argued
+     away.
+  4. **Test harness.** Direct submissions replace the multi-registry and
+     V2-wallet harness. The factory is disclosed to the sender, as the
+     registry API does. Balances are computed over both holding templates,
+     with expired locks counting as unlocked, as in `checkUnlockedBalance`.
+- **Noticed, unconfirmed, for Stage 2.** Closing `Holding` hides a question
+  the open world raises. In the original, `consumeHoldingAmount` accepts any
+  `ContractId Holding`, checking only the view's owner, instrument and lock.
+  A sender could then pass a holding of their *own* template implementing
+  `Holding` (signed by the sender alone, view claiming the instrument), and
+  the transfer would mint admin-signed `Token`s from it. If so, ownership in
+  the brief's sense may survive, since the admin consented through
+  `TokenRules`, but supply would not. To confirm against the original
+  package in Stage 2.
+- **Gate.** `scripts/check.sh` now also fails on Daml compiler warnings.
+  `.daml/` is gitignored.
+- **Hard.** Only Daml details: inlined types need `deriving Serializable`
+  under `--explicit-serializable=yes`, because the API packages build
+  without it; and `allocatePartyExact` is a Splice helper, not Daml Script.

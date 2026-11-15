@@ -4,7 +4,7 @@
 #      trust gate restricts to pending properties)
 #   2. lake test: transfer tests (#guard) and statement/axiom pins (#guard_msgs)
 #   3. source gates: trust surface, citations (scripts/lint.py)
-#   4. Daml Script tests: `dpm test` in every daml/*/ project
+#   4. Daml Script tests: `dpm test` in every daml/*/ project, warning-free
 # Usage: scripts/check.sh [--no-daml]
 set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -35,8 +35,11 @@ if [[ "${1:-}" != "--no-daml" ]]; then
   for proj in daml/*/daml.yaml; do
     [[ -e "$proj" ]] || continue
     d="$(dirname "$proj")"; step "dpm test ($d)"
-    if (cd "$d" && dpm test) >"$log/$(basename "$d").log" 2>&1; then echo ok
-    else tail -40 "$log/$(basename "$d").log"; bad "dpm test in $d"; fi
+    dlog="$log/$(basename "$d").log"
+    if (cd "$d" && dpm test) >"$dlog" 2>&1; then
+      w="$(grep -A3 'warning:' "$dlog" || true)"
+      [[ -z "$w" ]] && echo ok || { echo "$w"; bad "Daml warnings in $d"; }
+    else tail -40 "$dlog"; bad "dpm test in $d"; fi
   done
 fi
 

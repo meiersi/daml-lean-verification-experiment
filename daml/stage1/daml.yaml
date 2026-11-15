@@ -1,0 +1,16 @@
+# Stage 1: TestTokenV1 stripped to transfers, interfaces inlined.
+# SDK and build options as in Splice 0.10.2
+# (splice/token-standard/examples/splice-test-token-v1/daml.yaml).
+sdk-version: 3.5.2
+name: splice-test-token-v1-stage1
+source: daml
+version: 0.1.0
+dependencies:
+  - daml-prim
+  - daml-stdlib
+  - daml-script
+build-options:
+  - --explicit-serializable=yes
+  - --target=2.3
+  - --ghc-option=-Wunused-binds
+  - --ghc-option=-Wunused-matches

@@ -1,0 +1,291 @@
+-- | The transfer tests of TestTokenV1, ported to the Stage 1 module.
+--
+-- Source (Splice 0.10.2, paths relative to `token-standard/`):
+--   examples/splice-test-token-v1-test/daml/Splice/Testing/Tokens/TestTokenV1/TestTransferInstructionV1.daml
+--     every test, same names and same expected failures
+--   examples/splice-test-token-v1-test/daml/Splice/Testing/Tokens/TestTokenV1/TokenStandardTestEnv.daml
+--     setupTest, createLockedHoldings
+--   splice-token-standard-v1-test/daml/Splice/Testing/Utils.daml
+--     submitMustFail'', the FailureStatusCheck helpers
+--   splice-token-standard-v1-test/daml/Splice/Testing/Registries/TestTokenV1_RegistryV1.daml
+--     mint
+--   splice-token-standard-v2-test/daml/Splice/Testing/TokenStandard/WalletClientV2.daml
+--     checkUnlockedBalance, listHoldingCids
+--
+-- The original goes through a multi-registry harness and the V2 wallet
+-- client. Here each wallet or registry call is replaced by the direct
+-- submission it makes: the factory is disclosed to the sender, as the registry
+-- API does; instructions are exercised by their controller; balances are read
+-- by querying both holding templates.
+module Splice.Testing.Tokens.TestTokenV1.TestTransferInstructionV1 where
+
+import DA.Action (unless)
+import DA.Assert ((===))
+import DA.Fail (FailureStatus(..))
+import DA.Optional (fromSomeNote)
+import DA.Text qualified as T
+import DA.Time
+
+import Daml.Script
+
+import Splice.Testing.Tokens.TestTokenV1
+
+
+-- Test environment (TokenStandardTestEnv.setupTest)
+----------------------------------------------------
+
+data TestEnv = TestEnv with
+  admin : Party
+  alice : Party
+  bob : Party
+  charlie : Party
+  instrId : InstrumentId
+  now : Time
+  rulesCid : ContractId TokenRules
+  transferV1 : Transfer
+
+setupTest : Script TestEnv
+setupTest = do
+  admin <- allocateParty "admin"
+  alice <- allocateParty "alice"
+  bob <- allocateParty "bob"
+  charlie <- allocateParty "charlie"
+  let instrId = InstrumentId with admin; id = "X1"
+  rulesCid <- submit admin $ createCmd TokenRules with admin
+  mint instrId alice 1000.0
+  now <- getTime
+  inputHoldingCids <- listHoldingCids alice instrId
+  pure TestEnv with
+    admin; alice; bob; charlie; instrId; now; rulesCid
+    transferV1 = Transfer with
+      sender = alice
+      receiver = bob
+      inputHoldingCids
+      amount = 10.0
+      instrumentId = instrId
+      requestedAt = now
+      executeBefore = now `addRelTime` days 7
+
+-- | TestTokenV1_RegistryV1.mint
+mint : InstrumentId -> Party -> Decimal -> Script (ContractId Token)
+mint instrId owner amount =
+  submit (actAs owner <> actAs instrId.admin) $ createCmd Token with
+    holding = HoldingView with
+      owner
+      amount
+      lock = None
+      instrumentId = instrId
+
+-- | TokenStandardTestEnv.createLockedHoldings: a locked holding is a transfer
+-- offer to oneself, created directly by the owner and the admin.
+createLockedHoldings : InstrumentId -> Party -> Decimal -> Time -> Script [HoldingCid]
+createLockedHoldings instrId owner amount expiresAt = do
+  lockedCid <- submit (actAs instrId.admin <> actAs owner) $ createCmd TokenTransferOffer with
+    transfer = Transfer with
+      sender = owner
+      receiver = owner
+      amount
+      instrumentId = instrId
+      requestedAt = expiresAt
+      executeBefore = expiresAt
+      inputHoldingCids = []
+  pure [TokenTransferOfferCid lockedCid]
+
+
+-- Wallet and registry calls, as direct submissions
+---------------------------------------------------
+
+-- | All holdings owned by `p` for the instrument, with their views
+-- (WalletClientV2.listHoldings over the `Holding` interface).
+listHoldings : Party -> InstrumentId -> Script [(HoldingCid, HoldingView)]
+listHoldings p instrId = do
+  tokens <- query @Token p
+  offers <- query @TokenTransferOffer p
+  let all =
+        [ (TokenCid cid, t.holding) | (cid, t) <- tokens ] ++
+        [ (TokenTransferOfferCid cid, transferHoldingView o.transfer) | (cid, o) <- offers ]
+  pure [ h | h@(_, v) <- all, v.owner == p, v.instrumentId == instrId ]
+
+listHoldingCids : Party -> InstrumentId -> Script [HoldingCid]
+listHoldingCids p instrId = map fst <$> listHoldings p instrId
+
+-- | WalletClientV2.checkUnlockedBalance: holdings whose lock has expired
+-- (`expiresAt` is inclusive) count as unlocked.
+checkUnlockedBalance : Party -> InstrumentId -> Decimal -> Script ()
+checkUnlockedBalance p instrId balance = do
+  now <- getTime
+  holdings <- listHoldings p instrId
+  let isUnlocked v = case v.lock of
+        None -> True
+        Some l -> optional False (<= now) l.expiresAt
+  let total = sum [ v.amount | (_, v) <- holdings, isUnlocked v ]
+  unless (total == balance) $ fail $
+    "Wallet " <> show p <> ": unlocked balance " <> show total <>
+    " does not match the expected balance " <> show balance
+
+-- | The registry API discloses the factory; the sender exercises it.
+transferV1Cmd : TestEnv -> SubmitOptions -> Transfer -> Script (Either SubmitError TransferInstructionResult)
+transferV1Cmd env opts transfer = do
+  d <- fromSomeNote "factory disclosure" <$> queryDisclosure env.admin env.rulesCid
+  trySubmit (opts <> disclose d) $ exerciseCmd env.rulesCid TransferFactory_Transfer with
+    expectedAdmin = env.admin
+    transfer
+
+-- | The offers `p` is the receiver of (WalletClientV2.listTransferInstructionsV1V2).
+listTransferInstructions : Party -> Script [ContractId TokenTransferOffer]
+listTransferInstructions p =
+  map fst <$> queryFilter @TokenTransferOffer p (\o -> o.transfer.receiver == p)
+
+
+-- Failure checks (Testing/Utils.daml)
+--------------------------------------
+
+data FailureStatusCheck = FailureStatusCheck with
+  check : FailureStatus -> Optional Text
+
+instance Semigroup FailureStatusCheck where
+  c1 <> c2 = FailureStatusCheck with
+    check = \fs -> case c1.check fs of
+      None -> c2.check fs
+      err -> err
+
+expectErrorId : Text -> FailureStatusCheck
+expectErrorId expected = FailureStatusCheck with
+  check = \fs -> if fs.errorId == expected then None
+    else Some $ "Expected errorId '" <> expected <> "', got '" <> fs.errorId <> "'"
+
+expectMessageContains : Text -> FailureStatusCheck
+expectMessageContains expected = FailureStatusCheck with
+  check = \fs -> if expected `T.isInfixOf` fs.message then None
+    else Some $ "Expected message to contain \"" <> expected <> "\", got \"" <> fs.message <> "\""
+
+expectUnmetRequirement : Text -> FailureStatusCheck
+expectUnmetRequirement req =
+  let expected = "The requirement '" <> req <> "' was not met." in
+  FailureStatusCheck with
+    check = \fs -> if fs.message == expected then None
+      else Some $ "Expected message \"" <> expected <> "\", got \"" <> fs.message <> "\""
+
+checkSubmitFailure : Show a => FailureStatusCheck -> Either SubmitError a -> Script ()
+checkSubmitFailure check result = case result of
+  Left (FailureStatusError err) -> case check.check err of
+    Some msg -> fail $ "Unexpected FailureStatus: " <> msg
+    None -> pure ()
+  Left err -> fail $ "Unexpected non-failure status error: " <> show err
+  Right val -> fail $ "Expected failure but command succeeded with value: " <> show val
+
+
+-- Happy-path test cases
+------------------------
+
+test_transfer_singleStep_selfTransfer : Script ()
+test_transfer_singleStep_selfTransfer = do
+  env@TestEnv{..} <- setupTest
+  result <- transferV1Cmd env (actAs alice) (transferV1 with receiver = alice)
+  checkUnlockedBalance alice instrId 1000.0
+  checkUnlockedBalance bob instrId 0.0
+  case result of
+    Right r | TransferInstructionResult_Completed _ <- r.output -> pure ()
+    out -> fail $ "Expected transfer to complete, but got: " <> show out
+
+test_happy_instr_generic : (TestEnv -> ContractId TokenTransferOffer -> Script ()) -> Script ()
+test_happy_instr_generic mkTest = do
+  env@TestEnv{..} <- setupTest
+  Right _ <- transferV1Cmd env (actAs alice) transferV1
+  checkUnlockedBalance alice instrId 990.0
+  checkUnlockedBalance bob instrId 0.0
+  [instrCid] <- listTransferInstructions bob
+  mkTest env instrCid
+
+test_transfer_AcceptV1 : Script ()
+test_transfer_AcceptV1 = test_happy_instr_generic $ \TestEnv{..} instrCid -> do
+  submit bob $ exerciseCmd instrCid TransferInstruction_Accept
+  checkUnlockedBalance bob instrId 10.0
+  checkUnlockedBalance alice instrId 990.0
+
+test_transfer_RejectV1 : Script ()
+test_transfer_RejectV1 = test_happy_instr_generic $ \TestEnv{..} instrCid -> do
+  submit bob $ exerciseCmd instrCid TransferInstruction_Reject
+  checkUnlockedBalance bob instrId 0.0
+  checkUnlockedBalance alice instrId 1000.0
+
+test_transfer_WithdrawV1 : Script ()
+test_transfer_WithdrawV1 = test_happy_instr_generic $ \TestEnv{..} instrCid -> do
+  submit alice $ exerciseCmd instrCid TransferInstruction_Withdraw
+  checkUnlockedBalance bob instrId 0.0
+  checkUnlockedBalance alice instrId 1000.0
+
+test_transferFactory_PublicFetchV1 : Script ()
+test_transferFactory_PublicFetchV1 = do
+  TestEnv{..} <- setupTest
+  d <- fromSomeNote "factory disclosure" <$> queryDisclosure admin rulesCid
+  view <- submit (actAs alice <> disclose d) $
+    exerciseCmd rulesCid TransferFactory_PublicFetch with
+      expectedAdmin = admin
+      actor = alice
+  view === TransferFactoryView admin
+
+
+-- Negative test cases for TransferFactory_Transfer
+---------------------------------------------------
+
+test_transfer_negative_generic : (TestEnv -> Script (Transfer, FailureStatusCheck)) -> Script ()
+test_transfer_negative_generic mkTest = do
+  env@TestEnv{..} <- setupTest
+  (transfer, check) <- mkTest env
+  -- readAs the admin, to be able to test with holdings of the wrong owner
+  result <- transferV1Cmd env (actAs transfer.sender <> readAs admin) transfer
+  checkSubmitFailure check result
+
+test_transfer_TransferV1_cannotUseLockedHoldings : Script ()
+test_transfer_TransferV1_cannotUseLockedHoldings = test_transfer_negative_generic $ \TestEnv{..} -> do
+  lockedCids <- createLockedHoldings instrId alice 100.0 (now `addRelTime` days 365)
+  pure ((transferV1 with inputHoldingCids = lockedCids),
+    expectMessageContains "'holding.lock' is not equal to 'expected value'")
+
+test_transfer_TransferV1_wrongInstrumentId : Script ()
+test_transfer_TransferV1_wrongInstrumentId = test_transfer_negative_generic $ \TestEnv{..} -> do
+  let wrongInstrId = InstrumentId with admin = instrId.admin; id = "BAD_INSTRUMENT_ID"
+  pure ((transferV1 with instrumentId = wrongInstrId),
+    expectMessageContains "'holding.instrumentId' is not equal to 'expected value'" <>
+    expectMessageContains ("expected value: " <> show wrongInstrId))
+
+test_transfer_TransferV1_inputHoldingCids_noneGiven : Script ()
+test_transfer_TransferV1_inputHoldingCids_noneGiven = test_transfer_negative_generic $ \TestEnv{..} ->
+  pure ((transferV1 with inputHoldingCids = []),
+    expectMessageContains "'input amount' is less than 'transfer.amount'")
+
+test_transfer_TransferV1_inputHoldingCids_insufficientFunds : Script ()
+test_transfer_TransferV1_inputHoldingCids_insufficientFunds = test_transfer_negative_generic $ \TestEnv{..} ->
+  pure ((transferV1 with amount = 10000000.0),
+    expectMessageContains "'input amount' is less than 'transfer.amount'")
+
+test_transfer_TransferV1_inputHoldingCids_wrongAdmin : Script ()
+test_transfer_TransferV1_inputHoldingCids_wrongAdmin = test_transfer_negative_generic $ \TestEnv{..} -> do
+  let wrongInstrId = InstrumentId with admin = charlie; id = instrId.id
+  inputHoldingCids <- createLockedHoldings wrongInstrId alice 500.0 (now `addRelTime` days (-365))
+  pure ((transferV1 with inputHoldingCids),
+    expectMessageContains "'holding.instrumentId' is not equal to 'expected value'" <>
+    expectMessageContains ("expected value: " <> show instrId))
+
+test_transfer_TransferV1_inputHoldingCids_wrongOwner : Script ()
+test_transfer_TransferV1_inputHoldingCids_wrongOwner = test_transfer_negative_generic $ \TestEnv{..} -> do
+  createLockedHoldings instrId bob 500.0 (now `addRelTime` days (-365))
+  bobHoldingCids <- listHoldingCids bob instrId
+  pure ((transferV1 with inputHoldingCids = bobHoldingCids),
+    expectMessageContains "'holding owner' is not equal to 'expected value'." <>
+    expectMessageContains ("expected value: " <> show alice))
+
+test_transfer_amount_negative : Script ()
+test_transfer_amount_negative = test_transfer_negative_generic $ \TestEnv{..} ->
+  pure ((transferV1 with amount = -10.0), expectUnmetRequirement "Amount must be positive")
+
+test_transfer_requestedAt : Script ()
+test_transfer_requestedAt = test_transfer_negative_generic $ \TestEnv{..} ->
+  pure ((transferV1 with requestedAt = now `addRelTime` microseconds 1),
+    expectErrorId "stdlib.daml.com/deadline-not-exceeded")
+
+test_transfer_executeBefore : Script ()
+test_transfer_executeBefore = test_transfer_negative_generic $ \TestEnv{..} ->
+  pure ((transferV1 with executeBefore = now `addRelTime` microseconds (-1)),
+    expectErrorId "stdlib.daml.com/deadline-exceeded")

@@ -1,0 +1,317 @@
+-- | Stage 1 target: `TestTokenV1`, stripped to transfers, with the token-standard
+-- interfaces inlined. A single module, depending only on daml-stdlib.
+--
+-- Source (Splice 0.10.2, paths relative to `token-standard/`):
+--   T  = examples/splice-test-token-v1/daml/Splice/Testing/Tokens/TestTokenV1.daml
+--   H  = splice-api-token-holding-v1/daml/Splice/Api/Token/HoldingV1.daml
+--   TI = splice-api-token-transfer-instruction-v1/daml/Splice/Api/Token/TransferInstructionV1.daml
+--   U  = splice-token-standard-utils/daml/Splice/TokenStandard/Utils/Internal/Choices.daml
+--
+-- What was stripped, and why (each is recorded in DEVIATIONS.md once mirrored):
+--
+-- * Allocations (`TokenAllocation`, `AllocationFactory`): Stages 1 to 4 are
+--   about transfers only.
+-- * `Metadata`, `ExtraArgs` and every `meta`/`extraArgs` field: carried
+--   through, never inspected by the token, so they have no effect on the
+--   ledger.
+-- * Interface views that serve only wallets (`TransferInstructionView`,
+--   `TransferInstructionStatus`, `originalInstructionCid`): no choice reads
+--   them. The controllers that read `(view this).transfer` read `transfer`
+--   directly here, which is the same value.
+-- * The interfaces themselves. `Holding` has exactly two implementations in
+--   this module, `Token` and `TokenTransferOffer`, so `ContractId Holding`
+--   becomes the sum type `HoldingCid`, and `view` becomes a case split
+--   (`fetchHoldingView`). This *closes* the interface: in Daml any package
+--   may implement `Holding`, and `consumeHoldingAmount` would fetch and
+--   archive those holdings too. Stage 2 reopens it.
+--   The interface choices of `TransferInstruction` and `TransferFactory`
+--   become ordinary choices of `TokenTransferOffer` and `TokenRules`, with
+--   the interface's controller and consumption and the implementation's body.
+-- * Inlined types derive `Serializable`: this module builds with
+--   `--explicit-serializable=yes` (as T does); H and TI are built without it.
+-- * `require`, `require'`, `requireMatchExpected`, `isGreaterOrEqualR`: copied
+--   from U, with the same messages, so that the ported negative tests check
+--   the same failures.
+module Splice.Testing.Tokens.TestTokenV1 where
+
+import DA.Assert (assertWithinDeadline, assertDeadlineExceeded)
+import DA.Optional (isNone, optionalToList)
+import DA.Text qualified as T
+import DA.Time (RelTime)
+
+
+-- Types (inlined from H and TI)
+--------------------------------
+
+-- | H:12
+data InstrumentId = InstrumentId
+  with
+    admin : Party
+    id : Text
+  deriving (Eq, Ord, Show, Serializable)
+
+-- | H:23
+data Lock = Lock
+  with
+    holders : [Party]
+    expiresAt : Optional Time
+    expiresAfter : Optional RelTime
+    context : Optional Text
+  deriving (Eq, Ord, Show, Serializable)
+
+-- | H:49 (without `meta`)
+data HoldingView = HoldingView
+  with
+    owner : Party
+    instrumentId : InstrumentId
+    amount : Decimal
+    lock : Optional Lock
+  deriving (Eq, Show, Serializable)
+
+-- | `ContractId Holding` (H:46), closed over this module's two implementations
+-- of `Holding`.
+data HoldingCid
+  = TokenCid (ContractId Token)
+  | TokenTransferOfferCid (ContractId TokenTransferOffer)
+  deriving (Eq, Show, Serializable)
+
+-- | TI:13 (without `meta`; `inputHoldingCids` at the closed `HoldingCid`)
+data Transfer = Transfer with
+    sender : Party
+    receiver : Party
+    amount : Decimal
+    instrumentId : InstrumentId
+    requestedAt : Time
+    executeBefore : Time
+    inputHoldingCids : [HoldingCid]
+  deriving (Show, Eq, Serializable)
+
+-- | TI:46 (without `meta`)
+data TransferInstructionResult = TransferInstructionResult with
+    output : TransferInstructionResult_Output
+    senderChangeCids : [HoldingCid]
+  deriving (Show, Eq, Serializable)
+
+-- | TI:58. `ContractId TransferInstruction` is closed to its one
+-- implementation, `TokenTransferOffer`.
+data TransferInstructionResult_Output
+  = TransferInstructionResult_Pending
+      with
+        transferInstructionCid : ContractId TokenTransferOffer
+  | TransferInstructionResult_Completed
+      with
+        receiverHoldingCids : [HoldingCid]
+  | TransferInstructionResult_Failed
+  deriving (Show, Eq, Serializable)
+
+-- | TI:217 (without `meta`)
+data TransferFactoryView = TransferFactoryView
+  with
+    admin : Party
+  deriving (Show, Eq, Serializable)
+
+
+-- Templates (T, with the interface choices of TI inlined)
+---------------------------------------------------------
+
+-- | A token holding. T:20
+template Token with
+     holding : HoldingView
+  where
+    signatory holding.owner, holding.instrumentId.admin
+
+    ensure
+      holding.amount > 0.0 && -- positive amounts
+      isNone holding.lock -- no locked holdings
+
+-- | Transfer offer: both the transfer instruction and the holding for the
+-- offered amount. T:37
+template TokenTransferOffer with
+    transfer : Transfer
+  where
+    ensure transfer.amount > 0.0 && transfer.requestedAt <= transfer.executeBefore
+
+    signatory transfer.sender, transfer.instrumentId.admin
+    observer transfer.receiver
+
+    -- TI:123 (controller), T:83 (body)
+    choice TransferInstruction_Accept : TransferInstructionResult
+      controller transfer.receiver
+      do
+        tokenCid <- create Token with
+          holding = (transferHoldingView transfer) with
+            owner = transfer.receiver
+            lock = None
+        pure TransferInstructionResult with
+          senderChangeCids = []
+          output = TransferInstructionResult_Completed with
+            receiverHoldingCids = [TokenCid tokenCid]
+
+    -- TI:138 (controller), T:72 (body)
+    choice TransferInstruction_Reject : TransferInstructionResult
+      controller transfer.receiver
+      do
+        tokenCid <- create Token with
+          holding = (transferHoldingView transfer) with lock = None
+        pure TransferInstructionResult with
+          output = TransferInstructionResult_Failed
+          senderChangeCids = [TokenCid tokenCid]
+
+    -- TI:149 (controller), T:64 (body)
+    choice TransferInstruction_Withdraw : TransferInstructionResult
+      controller transfer.sender
+      do
+        tokenCid <- create Token with
+          holding = (transferHoldingView transfer) with lock = None
+        pure TransferInstructionResult with
+          output = TransferInstructionResult_Failed
+          senderChangeCids = [TokenCid tokenCid]
+
+    -- TI:157 (controller), T:80 (body)
+    choice TransferInstruction_Update : TransferInstructionResult
+      with
+        extraActors : [Party]
+      controller transfer.instrumentId.admin, extraActors
+      do
+        fail "V1.TransferInstruction_Update: not supported by TokenTransferOffer"
+
+-- | The factory: the rules for how tokens can be transferred. T:150
+template TokenRules with
+    admin : Party
+  where
+    signatory admin
+
+    -- TI:200 (controller), T:160 (body)
+    nonconsuming choice TransferFactory_PublicFetch : TransferFactoryView
+      with
+        expectedAdmin : Party
+        actor : Party
+      controller actor
+      do
+        pure TransferFactoryView with admin
+
+    -- TI:181 (controller), T:164 (body)
+    nonconsuming choice TransferFactory_Transfer : TransferInstructionResult
+      with
+        expectedAdmin : Party
+        transfer : Transfer
+      controller transfer.sender
+      do
+        requireMatchExpected ("expectedAdmin", expectedAdmin) admin
+
+        -- == validate each field of the transfer specification ==
+        -- sender: nothing to validate
+        -- receiver: nothing to validate
+        -- instrumentId:
+        require "Instrument-admin must match the factory" (transfer.instrumentId.admin == admin)
+        -- amount:
+        require "Amount must be positive" (transfer.amount > 0.0)
+        -- requestedAt:
+        assertDeadlineExceeded "Transfer.requestedAt" transfer.requestedAt
+        -- executeBefore:
+        assertWithinDeadline "Transfer.executeBefore" transfer.executeBefore
+
+        -- split off transfer amount and create self-transfer or offer
+        optSenderChangeCid <- consumeHoldingAmount transfer.sender transfer.inputHoldingCids transfer.amount transfer.instrumentId
+        let senderChangeCids = optionalToList (TokenCid <$> optSenderChangeCid)
+        if transfer.receiver == transfer.sender
+          then do
+            splitCid <- create Token with
+              holding = (transferHoldingView transfer) with lock = None
+            pure $ TransferInstructionResult with
+              senderChangeCids
+              output = TransferInstructionResult_Completed with
+                receiverHoldingCids = [TokenCid splitCid]
+          else do
+            instrCid <- create TokenTransferOffer with
+              transfer
+            pure $ TransferInstructionResult with
+              senderChangeCids
+              output = TransferInstructionResult_Pending with
+                transferInstructionCid = instrCid
+
+
+-- Utils
+--------
+
+-- | `fetch` on `ContractId Holding` followed by `view`, closed over the two
+-- implementations (`view` from the `Holding` instances, T:32 and T:48).
+fetchHoldingView : HoldingCid -> Update HoldingView
+fetchHoldingView (TokenCid cid) = do
+  token <- fetch cid
+  pure token.holding
+fetchHoldingView (TokenTransferOfferCid cid) = do
+  offer <- fetch cid
+  pure (transferHoldingView offer.transfer)
+
+-- | `archive` on `ContractId Holding`, closed over the two implementations.
+archiveHolding : HoldingCid -> Update ()
+archiveHolding (TokenCid cid) = archive cid
+archiveHolding (TokenTransferOfferCid cid) = archive cid
+
+-- | T:259. The result is `ContractId Token`; in T it is the same contract
+-- converted to `ContractId Holding`.
+consumeHoldingAmount : Party -> [HoldingCid] -> Decimal -> InstrumentId -> Update (Optional (ContractId Token))
+consumeHoldingAmount sender inputCids amount instrumentId = do
+  inputAmounts <- forA inputCids $ \cid -> do
+    holdingView <- fetchHoldingView cid
+    requireMatchExpected ("holding owner", holdingView.owner) sender
+    requireMatchExpected ("holding.instrumentId", holdingView.instrumentId) instrumentId
+    requireMatchExpected ("holding.lock", holdingView.lock) None
+    archiveHolding cid
+    pure holdingView.amount
+  let totalAmount = sum inputAmounts
+  require' ("input amount", totalAmount) isGreaterOrEqualR ("transfer.amount", amount)
+  let remainder = totalAmount - amount
+  if remainder == 0.0
+    then pure None
+    else Some <$> create Token with
+      holding = HoldingView with
+        owner = sender
+        amount = remainder
+        instrumentId
+        lock = None
+
+-- | V1 view of the transfer as a holding. T:297
+transferHoldingView : Transfer -> HoldingView
+transferHoldingView transfer =
+  HoldingView with
+    owner = transfer.sender
+    amount = transfer.amount
+    instrumentId = transfer.instrumentId
+    lock = Some Lock with
+      holders = [transfer.sender, transfer.instrumentId.admin]
+      expiresAt = Some transfer.executeBefore
+      expiresAfter = None
+      context = Some $ "transfer to " <> show transfer.receiver
+
+
+-- Requirement helpers (copied from U, same messages)
+-----------------------------------------------------
+
+-- | U:58
+require : CanAssert m => Text -> Bool -> m ()
+require msg invariant =
+  assertMsg ("The requirement '" <> msg <> "' was not met.") invariant
+
+-- | U:64
+require' : (Show a, Show b) => (Text, a) -> (Text, a -> b -> Bool) -> (Text, b) -> Update ()
+require' (desc1, v1) (descFailure, predicate) (desc2, v2)
+  | predicate v1 v2 = pure ()
+  | otherwise = fail $ T.unlines
+      [ "'" <> desc1 <> "' " <> descFailure <> " '" <> desc2 <> "'."
+      , desc1 <> ": " <> show v1
+      , desc2 <> ": " <> show v2
+      ]
+
+-- | U:82
+isEqualR : Eq a => (Text, a -> a -> Bool)
+isEqualR = ("is not equal to", (==))
+
+-- | U:86
+isGreaterOrEqualR : Ord a => (Text, a -> a -> Bool)
+isGreaterOrEqualR = ("is less than", (>=))
+
+-- | U:127
+requireMatchExpected : (Eq a, Show a) => (Text, a) -> a -> Update ()
+requireMatchExpected actual expected = require' actual isEqualR ("expected value", expected)
