@@ -87,4 +87,22 @@ def checkDelta (before : List (Commit TestToken Choice)) (c : Commit TestToken C
   | .ok s => balance admin instrId s == 0
   | .error _ => false
 
+/-! ## `TransferFactory_PublicFetch` -/
+
+def rules : TestToken := .tokenRules ⟨admin⟩
+def createRules : Commit TestToken Choice := ⟨admin, 0, .create rules⟩
+
+-- Anyone can fetch the factory's view, as its actor; nothing changes.
+#guard match run [createRules, ⟨bob, 0, .exercise 0 (.TransferFactory_PublicFetch admin bob) [bob]⟩] with
+  | .ok s => s.lookup 0 == some rules
+  | .error _ => false
+#guard checkDelta [createRules, adminMint 1000]
+  ⟨bob, 0, .exercise 0 (.TransferFactory_PublicFetch admin bob) [bob]⟩ [admin, bob]
+-- The actor must be the submitter (its authority is needed).
+#guard errorOf (run [createRules, ⟨bob, 0, .exercise 0 (.TransferFactory_PublicFetch admin alice) [alice]⟩])
+  == some "missing authorization (exercise)"
+-- On a token it is a wrongly typed exercise.
+#guard errorOf (run [adminMint 1000, ⟨admin, 0, .exercise 0 (.TransferFactory_PublicFetch admin admin) [admin]⟩])
+  == some "actors are not the controllers"
+
 end Stage1.Tests

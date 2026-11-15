@@ -12,9 +12,9 @@ original Splice 0.10.2 sources it was stripped from, under
 * H  = `splice-api-token-holding-v1/daml/Splice/Api/Token/HoldingV1.daml`
 * TI = `splice-api-token-transfer-instruction-v1/daml/Splice/Api/Token/TransferInstructionV1.daml`
 
-**Coverage.** The templates and their `Archive` choices, with **zero** other
-choices (EXPERIMENT.md, "Coverage of the code"). The choices are added one at
-a time, each with its proofs.
+**Coverage.** The templates and their `Archive` choices, and the other
+choices one at a time, each with its proofs (EXPERIMENT.md, "Coverage of the
+code"). `Choice` lists those mirrored so far.
 -/
 
 namespace Stage1
@@ -124,16 +124,14 @@ instance : Template TestToken where
 
 -- Choices
 
-/-- The choices of the three templates mirrored so far, other than `Archive`:
-none yet.
-Model: Coverage starts with zero choices (EXPERIMENT.md, "Coverage of the code") -/
+/-- The choices of the three templates, other than `Archive`, with their
+arguments (without `extraArgs`, stripped in the Stage 1 Daml). Mirrored so far:
+`TransferFactory_PublicFetch`.
+Daml: splice/token-standard/splice-api-token-transfer-instruction-v1/daml/Splice/Api/Token/TransferInstructionV1.daml:L200-L212 -/
 inductive Choice where
+  /-- TI:200 -/
+  | TransferFactory_PublicFetch (expectedAdmin : Party) (actor : Party)
   deriving DecidableEq, Repr
-
-instance : Choices TestToken Choice where
-  controllers _ ch := nomatch ch
-  consuming ch := nomatch ch
-  body _ _ ch := nomatch ch
 
 /-- The commands, actions and states of Stage 1.
 Model: abbreviations -/
@@ -142,6 +140,46 @@ abbrev Cmd := Ledger.Cmd TestToken Choice
 abbrev Action := Ledger.Action TestToken Choice
 /-- Model: abbreviations -/
 abbrev State := Ledger.State TestToken
+/-- Model: abbreviations -/
+abbrev Update := Ledger.Update TestToken Choice
+
+/-- Without `meta`.
+Daml: splice/token-standard/splice-api-token-transfer-instruction-v1/daml/Splice/Api/Token/TransferInstructionV1.daml:L217-L224 -/
+structure TransferFactoryView where
+  admin : Party
+  deriving DecidableEq, Repr
+
+/-- `TransferFactory_PublicFetch` on `TokenRules`: return the view.
+Daml: splice/token-standard/examples/splice-test-token-v1/daml/Splice/Testing/Tokens/TestTokenV1.daml:L160-L162 -/
+def TokenRules.transferFactory_publicFetch (rules : TokenRules) : Update TransferFactoryView :=
+  pure { admin := rules.admin }
+
+/-- The controllers of each choice (TI's `controller` clauses), on the template
+that has it; none (so the exercise fails) on any other template.
+Daml: splice/token-standard/splice-api-token-transfer-instruction-v1/daml/Splice/Api/Token/TransferInstructionV1.daml:L211 -/
+def Choice.controllers : TestToken → Choice → List Party
+  | .tokenRules _, .TransferFactory_PublicFetch _ actor => [actor]  -- TI:211
+  | _, _ => []
+
+/-- Whether each choice is consuming (TI's choice declarations).
+Daml: splice/token-standard/splice-api-token-transfer-instruction-v1/daml/Splice/Api/Token/TransferInstructionV1.daml:L200 -/
+def Choice.consuming : Choice → Bool
+  | .TransferFactory_PublicFetch .. => false  -- TI:200, nonconsuming
+
+/-- The body of each choice, on the template that has it; on any other
+template the exercise fails, as a wrongly typed exercise does in Daml.
+Results are discarded (DEVIATIONS.md, D4).
+Daml: splice/token-standard/examples/splice-test-token-v1/daml/Splice/Testing/Tokens/TestTokenV1.daml:L155-L162 -/
+def Choice.body (_self : ContractId) : TestToken → Choice → Update Unit
+  | .tokenRules r, .TransferFactory_PublicFetch .. => do
+    let _ ← r.transferFactory_publicFetch
+    pure ()
+  | _, _ => Ledger.Update.fail "wrongly typed contract"
+
+instance : Choices TestToken Choice where
+  controllers := Choice.controllers
+  consuming := Choice.consuming
+  body := Choice.body
 
 -- Utils (T)
 

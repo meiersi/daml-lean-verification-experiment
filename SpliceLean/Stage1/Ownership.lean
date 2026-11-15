@@ -56,7 +56,8 @@ runs in: by cases on the command and the choice.
 * create: plus the created holding's amount;
 * archive: minus the archived holding's amount;
 * fetch: nothing;
-* exercise: per choice, one clause each (none mirrored yet).
+* exercise: per choice, one clause each, as agreed
+  (docs/stage1-ownership.md): what the choice creates minus what it consumes.
 
 Model: the reviewed balance-change characterisation (docs/stage1-ownership.md) -/
 def balanceDelta (s : State) (q : Party) (i : InstrumentId) : Cmd → Decimal
@@ -66,10 +67,25 @@ def balanceDelta (s : State) (q : Party) (i : InstrumentId) : Cmd → Decimal
     | some t => -amountOf q i t
     | none => 0
   | .fetch .. => 0
-  | .exercise _ ch _ => nomatch ch
+  | .exercise _ (.TransferFactory_PublicFetch ..) _ => 0
 
 theorem balance_eq_sumBy (q : Party) (i : InstrumentId) (s : State) :
     balance q i s = s.sumBy (amountOf q i) := rfl
+
+/-- One exercise, from the input contract's lookup and the body's run. -/
+theorem exercise_balance {s s₂ : State} {cid : ContractId} {t : TestToken} {ch : Choice}
+    {actors : List Party} {e : Env} {as : List Action}
+    (hwf : s.WF) (hl : s.lookup cid = some t)
+    (hb : Choice.body cid t ch e (if Choice.consuming ch then s.remove cid else s) = .ok ((), s₂, as)) :
+    s₂.WF ∧ ∀ q i, balance q i s₂ = balance q i s + balanceDelta s q i (.exercise cid ch actors) := by
+  cases ch with
+  | TransferFactory_PublicFetch expectedAdmin actor =>
+    cases t with
+    | tokenRules r =>
+      simp [Choice.body, Choice.consuming, TokenRules.transferFactory_publicFetch] at hb
+      obtain ⟨rfl, -⟩ := hb
+      exact ⟨hwf, fun q i => by simp only [balanceDelta]; grind⟩
+    | _ => simp [Choice.body] at hb
 
 /-- One commit: it preserves well-formedness and changes every balance by
 `balanceDelta`. -/
@@ -110,7 +126,20 @@ theorem applyCommit_balance {s s' : State} {c : Commit TestToken Choice} {tx : A
     refine ⟨State.wf_remove hwf cid, fun q i => ?_⟩
     simp only [balance_eq_sumBy, State.sumBy_remove _ hwf hl, balanceDelta, hl]
     grind
-  | exercise cid ch actors => exact nomatch ch
+  | exercise cid ch actors =>
+    simp only [applyCommit, exec1] at hc
+    split at hc
+    · cases hc
+    rename_i t hl
+    split at hc
+    · cases hc
+    split at hc
+    · cases hc
+    split at hc
+    · cases hc
+    rename_i hb
+    cases hc
+    exact exercise_balance hwf hl hb
 
 /-- Every reachable state is well formed. -/
 theorem reachable_wf {s : State} (h : Reachable TestToken Choice s) : s.WF := by

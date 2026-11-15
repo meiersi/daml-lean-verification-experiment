@@ -93,4 +93,23 @@ theorem sumBy_remove (f : T → Rat) {s : State T} (h : s.WF) {cid : ContractId}
 
 end State
 
+namespace Update
+
+variable {Ch α β : Type}
+
+@[simp] theorem pure_run (a : α) (e : Env) (s : State T) :
+    (pure a : Update T Ch α) e s = .ok (a, s, []) := rfl
+
+@[simp] theorem bind_run (m : Update T Ch α) (f : α → Update T Ch β) (e : Env) (s : State T) :
+    (m >>= f) e s = match m e s with
+      | .error err => .error err
+      | .ok (a, s₁, as₁) => match f a e s₁ with
+        | .error err => .error err
+        | .ok (b, s₂, as₂) => .ok (b, s₂, as₁ ++ as₂) := rfl
+
+@[simp] theorem fail_run (msg : Daml.Text) (e : Env) (s : State T) :
+    (fail msg : Update T Ch α) e s = .error msg := rfl
+
+end Update
+
 end Ledger

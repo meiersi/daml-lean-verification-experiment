@@ -251,3 +251,18 @@ decided and why.
   `TransferInstruction_Withdraw`, `_Reject`, `_Accept`, `_Update`, then
   `TransferFactory_Transfer` (the hardest, because of `consumeHoldingAmount`)
   and the happy-path transfer test.
+
+## 2026-11-15 — Stage 1, choice 1: `TransferFactory_PublicFetch`
+
+- **Done.** `Choice` now has its first constructor. `Choice.controllers`,
+  `.consuming` and `.body` are defined by cases, and an exercise on the wrong
+  template fails, as a wrongly typed exercise does in Daml. Also added: the
+  `TransferFactoryView` type, the body
+  `TokenRules.transferFactory_publicFetch`, the `balanceDelta` clause `0`
+  (the agreed one, pin updated) and `exercise_balance`, the per-choice
+  lemma that `applyCommit_balance` calls for exercises. `LedgerLemmas` has
+  simp lemmas for running `pure`, `>>=` and `fail` in `Update`. Tests: fetch
+  by anyone as actor; the actor's authority is required; wrong template.
+  `scripts/pins-regen.py` prints what the pinned commands print now. It only
+  shows; it never writes the pins.
+- **Hard.** Nothing. The proof is one `simp` on the body.

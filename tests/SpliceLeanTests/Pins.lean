@@ -46,7 +46,7 @@ fun s q i x =>
     | some t => -Stage1.amountOf q i t
     | none => 0
   | Ledger.Cmd.fetch cid actors => 0
-  | Ledger.Cmd.exercise cid ch actors => nomatch ch
+  | Ledger.Cmd.exercise cid (Stage1.Choice.TransferFactory_PublicFetch expectedAdmin actor) actors => 0
 -/
 #guard_msgs in
 #print Stage1.balanceDelta
