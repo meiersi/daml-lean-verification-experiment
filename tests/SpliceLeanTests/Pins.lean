@@ -24,7 +24,7 @@ they use) is reviewed through the commits that change `SpliceLean/Ledger.lean`.
 -/
 
 
--- Stage 1: balance changes (agreed 2026-11-15; pending proof)
+-- Stage 1: balance changes (agreed 2026-11-15)
 
 /--
 info: Stage1.balance_change : ∀ (q : Daml.Party) (i : Stage1.InstrumentId) {s s' : Stage1.State}
@@ -85,7 +85,7 @@ fun x =>
 #print Stage1.holdingView?
 
 /--
-info: 'Stage1.balance_change' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]
+info: 'Stage1.balance_change' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
 #print axioms Stage1.balance_change

@@ -1,7 +1,8 @@
 import SpliceLean.Stage1.TestTokenV1
+import SpliceLean.LedgerLemmas
 
 /-!
-# Stage 1: balance changes, and ownership (PROPOSED, awaiting review)
+# Stage 1: balance changes, and ownership (agreed 2026-11-15)
 
 *An owner's holdings change only with that owner's consent, given directly or
 through a contract they signed* (EXPERIMENT.md). Prose and rationale:
@@ -67,14 +68,63 @@ def balanceDelta (s : State) (q : Party) (i : InstrumentId) : Cmd → Decimal
   | .fetch .. => 0
   | .exercise _ ch _ => nomatch ch
 
-/-- **Balance changes (Stage 1), PROPOSED.** A valid commit on a reachable
-ledger changes every party's balance of every instrument by exactly
-`balanceDelta`.
-Model: the ownership property of EXPERIMENT.md, awaiting review -/
+theorem balance_eq_sumBy (q : Party) (i : InstrumentId) (s : State) :
+    balance q i s = s.sumBy (amountOf q i) := rfl
+
+/-- One commit: it preserves well-formedness and changes every balance by
+`balanceDelta`. -/
+theorem applyCommit_balance {s s' : State} {c : Commit TestToken Choice} {tx : Action}
+    (hwf : s.WF) (hc : applyCommit s c = .ok (s', tx)) :
+    s'.WF ∧ ∀ q i, balance q i s' = balance q i s + balanceDelta s q i c.cmd := by
+  obtain ⟨r, now, cmd⟩ := c
+  cases cmd with
+  | create t =>
+    simp only [applyCommit, exec1] at hc
+    split at hc
+    · cases hc
+    split at hc
+    · cases hc
+    cases hc
+    exact ⟨State.wf_add hwf t, fun q i => by
+      simp only [balance_eq_sumBy, State.sumBy_add, balanceDelta]⟩
+  | fetch cid actors =>
+    simp only [applyCommit, exec1] at hc
+    split at hc
+    · cases hc
+    split at hc
+    · cases hc
+    split at hc
+    · cases hc
+    cases hc
+    exact ⟨hwf, fun q i => by simp only [balanceDelta]; grind⟩
+  | archive cid actors =>
+    simp only [applyCommit, exec1] at hc
+    split at hc
+    · cases hc
+    rename_i t hl
+    split at hc
+    · cases hc
+    split at hc
+    · cases hc
+    cases hc
+    refine ⟨State.wf_remove hwf cid, fun q i => ?_⟩
+    simp only [balance_eq_sumBy, State.sumBy_remove _ hwf hl, balanceDelta, hl]
+    grind
+  | exercise cid ch actors => exact nomatch ch
+
+/-- Every reachable state is well formed. -/
+theorem reachable_wf {s : State} (h : Reachable TestToken Choice s) : s.WF := by
+  induction h with
+  | empty => exact State.wf_empty
+  | step c _ hc ih => exact (applyCommit_balance ih hc).1
+
+/-- **Balance changes (Stage 1).** A valid commit on a reachable ledger changes
+every party's balance of every instrument by exactly `balanceDelta`.
+Agreed 2026-11-15 (docs/stage1-ownership.md). -/
 theorem balance_change (q : Party) (i : InstrumentId) {s s' : State}
     {c : Commit TestToken Choice} {tx : Action}
-    (_hs : Reachable TestToken Choice s) (hc : applyCommit s c = .ok (s', tx)) :
-    balance q i s' = balance q i s + balanceDelta s q i c.cmd := by
-  sorry -- pending property
+    (hs : Reachable TestToken Choice s) (hc : applyCommit s c = .ok (s', tx)) :
+    balance q i s' = balance q i s + balanceDelta s q i c.cmd :=
+  (applyCommit_balance (reachable_wf hs) hc).2 q i
 
 end Stage1

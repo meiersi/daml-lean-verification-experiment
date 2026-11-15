@@ -228,3 +228,26 @@ decided and why.
   `balanceDelta`, `balance`, `amountOf`, `holdingView?`, and the axiom pin
   (which still shows `sorryAx`). `balanceDelta`'s pin changes with each
   choice clause, as agreed; each change is its own commit.
+
+## 2026-11-15 — Stage 1, step 5: `balance_change` proved, zero choices
+
+- **Done.** `SpliceLean/LedgerLemmas.lean` holds generic facts:
+  - `State.WF`: contract ids in the ACS are unique and below `nextId`;
+  - `wf_empty`, `wf_add`, `wf_remove`;
+  - `sumBy`, a sum over the ACS, with `sumBy_add` and `sumBy_remove`.
+  In `Ownership.lean`: `applyCommit_balance` handles one commit by cases on
+  the command (create, fetch, archive; exercise is empty); `reachable_wf` is
+  WF by induction on `Reachable`; `balance_change` follows from them. The
+  axiom pin is now `[propext, Classical.choice, Quot.sound]`.
+- **Learned.** The `Reachable` hypothesis is needed after all. Archiving
+  removes every ACS entry with that id, so it subtracts exactly one amount
+  only if ids are unique. `State.WF` is the invariant that guarantees it.
+- **Hard.** Little. Core Lean had all the list lemmas needed, and `grind`
+  closed the `Rat` arithmetic. Two reminders: `simp` does not close
+  `x = x + 0` over `Rat` by itself, and a theorem named `Reachable.wf` inside
+  `namespace Stage1` is not reachable by dot notation on `Ledger.Reachable`.
+- **Next.** Choices, one at a time, each with its `balanceDelta` clause (as
+  agreed), its proof and tests. Order: `TransferFactory_PublicFetch`,
+  `TransferInstruction_Withdraw`, `_Reject`, `_Accept`, `_Update`, then
+  `TransferFactory_Transfer` (the hardest, because of `consumeHoldingAmount`)
+  and the happy-path transfer test.
