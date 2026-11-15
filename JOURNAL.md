@@ -673,3 +673,27 @@ decided and why.
   the executor settles from its own contract, e.g. the trading app's
   `OTCTrade_Settle`, signed by the venue and all traders. Recorded as step 2
   of the new Stage 2, a review point.
+
+## 2026-11-15 — Stage 2 replaced again: TestTokenV2, V1 transfers only
+
+- **Decided (maintainer).** The allocations stage is dropped: with
+  executor, sender and receiver jointly controlling execution, "the
+  theorems from V1.Allocations won't be very interesting". Instead: "move
+  over to TestTokenV2 first and see how the abstraction fares there on
+  V1.Transfers only."
+- **Done.** `docs/EXPERIMENT.md` edited at the maintainer's request: Stage 2
+  is now TestTokenV2 through the V1 transfer API, with its custom
+  authorization removed (absorbing the former Stage 3); Amulet becomes
+  Stage 3; "four stages" became three.
+- **Read so far** (`_refs/splice/token-standard/examples/splice-test-token-v2/`):
+  - V1 transfers go through the utils' V1-via-V2 implementations
+    (`splice-token-standard-utils/.../Internal/Transfers.daml` L265, L301).
+  - The offer is not the holding: instructing locks the amount in a
+    separate `Token`, locked until `executeBefore`
+    (`TestTokenV2/Transfer.daml`, `createLockedInputs`). Expired locks count
+    as unlocked inputs (`Holding.daml`, `fetchAndArchiveUnlockedToken`), so
+    "pending" is time-dependent: a likely change to the escrow spec.
+  - Minting by offer (`TestTokenV2.daml`, `TokenRules_OfferMint`).
+  - The token's V1 transfer tests (`TestTransferInstructionV1.daml`) submit
+    as the sender alone: single-requester commits (D9) suffice.
+- **Next (review point):** what replaces the custom authorization.

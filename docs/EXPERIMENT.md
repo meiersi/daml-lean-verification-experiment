@@ -22,7 +22,7 @@ For each target, the same loop:
 The first property is **ownership**: an owner's holdings change only with that owner's consent,
 given directly or through a contract they signed.
 
-We start with a very small target and work up to Splice Amulet in four stages.
+We start with a very small target and work up to Splice Amulet in three stages.
 
 **What is fixed and what is not.** The fixed rules, the stages and the review points are the
 maintainer's. The rest of this document describes the course we expect and the defaults to start
@@ -75,19 +75,17 @@ Starting points:
   ["Scaling Lean for AI"](https://leodemoura.github.io/static/svil-palo-alto-2026/), for further
   projects and current Lean tooling for agents.
 
-## Stages 1 to 4
+## Stages 1 to 3
 
-Stages 1, 3 and 4 are about **transfers only**; Stage 2 adds **allocations**. Every stage proves
-**ownership**. The code is in
+Every stage is about **transfers only** (no allocations) and proves **ownership**. The code is in
 [hyperledger-labs/splice](https://github.com/hyperledger-labs/splice) under
 `token-standard/examples/`.
 
 | Stage | Target | What is new |
 |---|---|---|
 | 1 | `TestTokenV1`, interfaces inlined | the whole method and its infrastructure, on one small module |
-| 2 | `TestTokenV1` with allocations, interfaces inlined | allocations: amounts locked for a settlement that a third party executes |
-| 3 | `TestTokenV2`, custom authorization removed | the V2 structure of holdings and transfers |
-| 4 | Splice Amulet | a production code base; transfers through the token-standard interfaces |
+| 2 | `TestTokenV2` through the V1 transfer API, custom authorization removed | a second implementation of the same API: accounts, separate locked holdings, minting by offer |
+| 3 | Splice Amulet | a production code base; transfers through the token-standard interfaces |
 
 ### Stage 1: `TestTokenV1` with interfaces inlined
 
@@ -114,50 +112,50 @@ Done when: the ported Daml Script tests pass on the stripped-down module, owners
 all its transfer choices, the Lean test runs through the transfer, and the journal says what to
 change before Stage 2.
 
-### Stage 2: `TestTokenV1` with allocations
+### Stage 2: `TestTokenV2` through the V1 transfer API
 
-Besides transfers, `TestTokenV1` implements **allocations**: a factory choice
-(`AllocationFactory_Allocate`) that locks an amount of the sender's holdings for a settlement as a
-`TokenAllocation`, and choices on the allocation to execute its transfer leg
-(`Allocation_ExecuteTransfer`), to cancel it (`Allocation_Cancel`), or for the sender to withdraw
-it (`Allocation_Withdraw`). Like a transfer offer, an allocation is itself the holding for the
-allocated amount. Unlike an offer, it is settled by a third party, the settlement's executor,
-together with the sender and receiver. The question for this stage is how allocations change the
-escrow abstraction of Stage 1 (`docs/stage1-escrow.md`) and the properties built on it.
+`TestTokenV2` implements the V2 token standard, and the V1 transfer interfaces on top of it
+(`transferFactoryV1_transferDefaultImplUsingV2` and the other V1-via-V2 implementations in
+`splice-token-standard-utils`). This stage covers **only the V1 transfer path**: the V1 factory
+choice, and accepting, rejecting and withdrawing the resulting instruction. The question: how does
+the Stage 1 escrow abstraction (`docs/stage1-escrow.md`) fare on a different implementation of the
+same API?
+
+Differences already visible in the code:
+
+- **Accounts** (an owner and an optional provider) instead of parties; special accounts without an
+  owner for minting and burning.
+- **The offer is not the holding.** Instructing a transfer archives the inputs and creates a
+  separate `Token` whose lock expires at the transfer's `executeBefore`. Once it has expired, the
+  sender can spend that token as an ordinary input (`fetchAndArchiveUnlockedToken` accepts expired
+  locks), and settling the offer then fails. What counts as pending depends on time.
+- **Minting by offer** (`TokenRules_OfferMint`): the admin offers new tokens from the mint
+  account, and the receiver accepts. Minting to others no longer needs a two-party commit.
+- **A generic authorization model** (`actionAuthorizers`, `availableActions`, `AccountConfig`,
+  some 600 lines), which the token's own documentation says to remove or specialise.
 
 Expected course:
 
-1. Extend the **stripped-down Daml module** of Stage 1 with allocations, interfaces still inlined.
-   Port the token's allocation tests (`TestAllocationHappyV1`, `TestAllocationNegativeV1`).
-   *Review point.*
-2. **Agree how the jointly controlled choices are authorised.** `Allocation_ExecuteTransfer` and
-   `Allocation_Cancel` are controlled by the executor, the sender and the receiver together. The
-   token's tests submit them with all three as `actAs` parties, which single-requester commits
-   (DEVIATIONS.md, D9) cannot express. The options include lifting D9 for this stage, or adding a
-   settlement application (such as the trading app's `OTCTrade`) to the closed package set (D8).
-   *Review point.*
-3. **Extend the escrow spec and the abstraction**: what an allocation is in the abstract state,
-   and which abstract steps allocate, execute, cancel and withdraw. Say how each pinned property
-   changes (`refines`, `settle_once`, `ownership`, `offer_consent`, `total_supply`). *Review
-   point*, before the proof effort starts.
-4. **Mirror and prove**, one choice at a time. Extend the Lean test through the happy path of an
-   allocation: allocate, then execute, to the point where the holding changes owner.
+1. **Agree what replaces the custom authorization**: who controls and signs instead. *Review
+   point.*
+2. Write a **stripped-down Daml version** as in Stage 1: only the V1 transfer path, interfaces
+   inlined, the utils' V1-via-V2 implementations included, the authorization replaced as agreed.
+   Port the token's V1 transfer tests (`TestTransferInstructionV1`). *Review point.*
+3. **State the escrow spec and abstraction for V2**, reusing Stage 1's where it fits, and record
+   every difference. Say how each pinned Stage 1 property translates. *Review point*, before the
+   proof effort starts.
+4. **Mirror and prove**, one choice at a time, on the Stage 1 ledger model. Write the Lean test for
+   the V1 happy path, including a mint by offer.
 
-Done when: the ported allocation tests pass on the extended module, the revised escrow spec is
-agreed and `refines` is proved for every choice, every other pinned property is proved again or its
-change agreed, the Lean test runs an allocation through settlement, and the journal records how
-the abstraction changed and what that says about the method.
+Done when: the ported V1 transfer tests pass on the stripped-down module, the agreed V2 escrow spec
+is proved (`refines` and the corollaries agreed for this stage), the Lean test runs through the
+transfer, and the journal compares the two abstractions: what carried over, what changed, and
+why.
 
-### Stage 3: `TestTokenV2` without its custom authorization
-
-`TestTokenV2` adds a rich, generic account authorization model, which its own documentation says to
-remove or specialise. Strip it, so that only the token's new structure remains. What replaces it
-(who controls and signs instead) is agreed with the maintainer first. Then as in Stage 1.
-
-### Stage 4: Splice Amulet
+### Stage 3: Splice Amulet
 
 Transfers of Amulet as exercised through the token-standard interfaces, down to
-`AmuletRules_Transfer`. Scoped with the maintainer once Stage 3 is done.
+`AmuletRules_Transfer`. Scoped with the maintainer once Stage 2 is done.
 
 ## Orientation
 

@@ -161,7 +161,6 @@ the target packages are vetted, and for single-requester commits.
 ## Decisions requested
 
 - Approve the end of Stage 1.
-- How Stage 2's jointly controlled allocation choices are authorised: lift
-  D9, or add a settlement app to the closed package set (EXPERIMENT.md,
-  Stage 2, step 2).
+- What replaces TestTokenV2's custom authorization (EXPERIMENT.md, Stage 2,
+  step 1).
 - Whether to do items 2 and 3 before starting Stage 2 (recommended).
