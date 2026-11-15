@@ -240,7 +240,7 @@ instrument admin.
 - Offers are never modified, and contract ids are never reused, so the
   commit that created an active offer is in the history.
 
-**Proof plan.** Induction on `Run`. The step needs a new key lemma, proved per
+**Proof (done).** Induction on `Run`. The step needs a new key lemma, proved per
 command and choice in the same style as `applyCommit_weight`: every contract
 active after a commit was either active before or is created in its
 transaction, and every offer created in a transaction comes from a command

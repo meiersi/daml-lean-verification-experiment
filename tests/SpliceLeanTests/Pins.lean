@@ -178,7 +178,7 @@ fun cmd transfer =>
 #print Stage1.NamesTransfer
 
 /--
-info: 'Stage1.offer_consent' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]
+info: 'Stage1.offer_consent' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
 #print axioms Stage1.offer_consent

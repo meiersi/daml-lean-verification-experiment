@@ -91,7 +91,62 @@ theorem sumBy_remove (f : T → Rat) {s : State T} (h : s.WF) {cid : ContractId}
     (s.remove cid).sumBy f = s.sumBy f - f t :=
   sum_filter_ne f cid t s.active h.1 hl
 
+theorem lookup_filter_ne (cid₀ cid : ContractId) :
+    ∀ l : List (ContractId × T),
+      (l.filter (·.1 != cid₀)).lookup cid = if cid = cid₀ then none else l.lookup cid
+  | [] => by simp [List.lookup]
+  | (k, v) :: l => by
+    have ih := lookup_filter_ne cid₀ cid l
+    by_cases hk : k = cid₀
+    · subst hk
+      by_cases hc : cid = k
+      · subst hc; simp [ih]
+      · have : (cid == k) = false := by simpa using hc
+        simp [ih, hc, List.lookup, this]
+    · have hk' : (k != cid₀) = true := by simpa using hk
+      simp only [List.filter_cons, hk', ite_true, List.lookup]
+      rw [ih]
+      by_cases hc : cid = k
+      · subst hc
+        simp [hk]
+      · have : (cid == k) = false := by simpa using hc
+        simp [this]
+
+/-- A contract active after `remove` was active before. -/
+theorem lookup_remove {s : State T} {cid₀ cid : ContractId} {t : T}
+    (h : (s.remove cid₀).lookup cid = some t) : s.lookup cid = some t := by
+  simp only [lookup, remove, lookup_filter_ne] at h
+  split at h
+  · cases h
+  · exact h
+
+theorem lookup_append_single (n cid : ContractId) (t₀ t : T) :
+    ∀ l : List (ContractId × T), (l ++ [(n, t₀)]).lookup cid = some t →
+      l.lookup cid = some t ∨ (cid = n ∧ t = t₀)
+  | [], h => by
+    simp only [List.nil_append, List.lookup] at h
+    split at h
+    · rename_i hc; cases h; exact Or.inr ⟨by simpa using hc, rfl⟩
+    · cases h
+  | (k, v) :: l, h => by
+    simp only [List.cons_append, List.lookup] at h ⊢
+    split at h
+    · exact Or.inl h
+    · exact lookup_append_single n cid t₀ t l h
+
+/-- A contract active after `add` was active before, or is the one added. -/
+theorem lookup_add {s : State T} {t₀ t : T} {cid : ContractId}
+    (h : (s.add t₀).2.lookup cid = some t) :
+    s.lookup cid = some t ∨ (cid = s.nextId ∧ t = t₀) :=
+  lookup_append_single s.nextId cid t₀ t s.active h
+
 end State
+
+theorem nodesOf_append {Ch : Type} (l₁ l₂ : List (Action T Ch)) :
+    Action.nodes.nodesOf (l₁ ++ l₂) = Action.nodes.nodesOf l₁ ++ Action.nodes.nodesOf l₂ := by
+  induction l₁ with
+  | nil => simp [Action.nodes.nodesOf]
+  | cons a l ih => simp [Action.nodes.nodesOf, ih]
 
 theorem mem_of_subset {xs ys : List Daml.Party} (h : subset xs ys = true) {x : Daml.Party}
     (hx : x ∈ xs) : x ∈ ys := by
@@ -143,6 +198,64 @@ theorem exec1_exercise_ok {cid : ContractId} {ch : Ch} {actors : List Daml.Party
   cases ha : authorized actors e.authorizers <;> simp [ha] at h
   simp only [authorized, Bool.and_eq_true] at ha
   exact ⟨t, hl, hs, ha.2⟩
+
+/-- A successful fetch command changes nothing. -/
+theorem exec1_fetch_run {cid : ContractId} {actors : List Daml.Party}
+    (h : exec1 e s (.fetch cid actors) = .ok (s', a)) : s' = s := by
+  simp only [exec1] at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  cases h; rfl
+
+/-- A successful archive command removes the contract. -/
+theorem exec1_archive_run {cid : ContractId} {actors : List Daml.Party}
+    (h : exec1 e s (.archive cid actors) = .ok (s', a)) : s' = s.remove cid := by
+  simp only [exec1] at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  cases h; rfl
+
+/-- A successful create command: the contract is added, and the transaction is
+its Create node. -/
+theorem exec1_create_run {t : T} (h : exec1 e s (.create t) = .ok (s', a)) :
+    s' = (s.add t).2 ∧ a = .create s.nextId t := by
+  simp only [exec1] at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  cases h
+  exact ⟨rfl, rfl⟩
+
+/-- A successful exercise command: the body ran, and the transaction is the
+Exercise node with the body's actions as consequences. -/
+theorem exec1_exercise_run {cid : ContractId} {ch : Ch} {actors : List Daml.Party}
+    (h : exec1 e s (.exercise cid ch actors) = .ok (s', a)) :
+    ∃ t as, s.lookup cid = some t ∧
+      Choices.body cid t ch ⟨actors ++ Template.signatories t, e.now⟩
+        (if Choices.consuming (T := T) ch then s.remove cid else s) = .ok ((), s', as) ∧
+      a = .exercise cid t (.choice ch) actors (Choices.consuming (T := T) ch) as := by
+  simp only [exec1] at h
+  split at h
+  · cases h
+  rename_i t hl
+  split at h
+  · cases h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  rename_i as hb
+  cases h
+  exact ⟨t, as, hl, hb, rfl⟩
 
 end Exec1
 

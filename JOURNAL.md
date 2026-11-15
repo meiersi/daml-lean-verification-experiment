@@ -460,3 +460,32 @@ decided and why.
   offer-creating commands in `NamesTransfer`.
 - **Done.** Pinned its statement, `Creates`, `NamesTransfer`, and its
   axioms. Those still show `sorryAx`; the proof is next.
+
+## 2026-11-15 — `offer_consent` proved
+
+- **Done.** `offer_consent` is proved; the axiom pin no longer shows
+  `sorryAx`. The proof:
+  - `step_offer`: by cases on the command and the choice, an offer active
+    after a commit was active before, or the commit created it with the
+    sender as requester and a command naming its transfer.
+  - Helpers: `consumeInputs_lookup` (the input loop only archives) and
+    `consumeHoldingAmount_lookup` (it creates no offers).
+  - The induction on `Run` is five lines.
+
+  Generic additions to `LedgerLemmas`: `lookup_remove` and `lookup_add`
+  (how the ACS lookup changes), `nodesOf_append`, and `exec1_*_run` (the
+  state and the transaction of a successful command).
+- **Hard.**
+  - `lookup` after `filter` was easiest as one exact equation
+    (`lookup_filter_ne`, `if cid = cid₀ then none else …`). A one-way lemma
+    with a nested induction sent `simp` into a recursion loop.
+  - `exec1_exercise_ok` and `exec1_exercise_run` each introduce their own
+    contract `t`, which have to be unified by hand.
+  - For `Creates` in the factory case, the body's action lists must be kept
+    as equations through every `bind_ok`, unlike in the balance proofs.
+- **Revisit.** `step_offer` repeats the per-choice destructuring of
+  `exercise_weight`. A single per-body lemma returning everything at once
+  (state change, actions, created contracts) would serve all three
+  properties. Worth doing before Stage 2 adds choices.
+- **Stage 1 now has three pinned, proved properties:** `ownership`,
+  `total_supply` and `offer_consent`.
