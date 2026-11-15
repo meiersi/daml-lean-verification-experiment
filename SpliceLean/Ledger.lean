@@ -292,4 +292,26 @@ inductive Reachable (T Ch : Type) [Template T] [Choices T Ch] : State T → Prop
   | step {s s' : State T} {tx : Action T Ch} (c : Commit T Ch) :
       Reachable T Ch s → applyCommit s c = .ok (s', tx) → Reachable T Ch s'
 
+/-- A run: the commits applied so far from the empty ledger, each with the
+transaction it produced, oldest first, and the state they reach. Reachability
+with its history.
+Spec: cf-docs/docs-main/overview/reference/ledger-model-detailed.mdx:L166-L170 -/
+inductive Run (T Ch : Type) [Template T] [Choices T Ch] :
+    List (Commit T Ch × Action T Ch) → State T → Prop where
+  | empty : Run T Ch [] State.empty
+  | step {hist : List (Commit T Ch × Action T Ch)} {s s' : State T} {tx : Action T Ch}
+      (c : Commit T Ch) :
+      Run T Ch hist s → applyCommit s c = .ok (s', tx) → Run T Ch (hist ++ [(c, tx)]) s'
+
+/-- Every node of an action, in execution order (pre-order).
+Spec: cf-docs/docs-main/overview/reference/ledger-model-detailed.mdx:L417-L418 -/
+def Action.nodes {T Ch : Type} : Action T Ch → List (Action T Ch)
+  | a@(.exercise _ _ _ _ _ cs) => a :: nodesOf cs
+  | a => [a]
+where
+  /-- The nodes of a list of actions. -/
+  nodesOf : List (Action T Ch) → List (Action T Ch)
+    | [] => []
+    | a :: as => Action.nodes a ++ nodesOf as
+
 end Ledger

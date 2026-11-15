@@ -437,3 +437,18 @@ decided and why.
   `applyCommit_weight` is not pinned, like `balance_change`.
 - **Stage 1 now has two pinned properties,** `ownership` and
   `total_supply`, both proved. Awaiting the end-of-stage review.
+
+## 2026-11-15 — Consent to offers proposed (REVIEW POINT)
+
+- **Asked (maintainer).** Which properties need reachability? Then: write up
+  the consent property as a proposal.
+- **Answered.** The current proofs need reachability only for unique ids
+  (`reachable_wf`). Genuine needs are: invariants that come from `ensure`
+  (non-negative balances, no locked `Token`s, the sender can always withdraw
+  an offer); consent across workflows; and cumulative accounting.
+- **Done.** `Ledger.Run` (reachability with history) and `Action.nodes`.
+  `Stage1.offer_consent`, stated with `sorry -- pending property`, with
+  `Creates` and `NamesTransfer`: every active offer was created by a commit
+  its sender submitted, naming exactly its transfer.
+  `docs/stage1-ownership.md` gives the reasoning, a proof plan and two
+  questions (strength; enumerating the two offer-creating commands).

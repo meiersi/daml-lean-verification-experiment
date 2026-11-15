@@ -190,3 +190,70 @@ requester (D9), that requester is the admin.
 other vetted implementations of `Holding`, supply as defined here would count
 their holdings too, and Stage 2 has to revisit it. See the fake-holding
 question in the journal.
+
+## Consent to offers (PROPOSED, REVIEW POINT)
+
+In [`SpliceLean/Stage1/Consent.lean`](../SpliceLean/Stage1/Consent.lean),
+stated with `sorry -- pending property`:
+
+```lean
+-- Ledger.lean: a run keeps the history of commits and their transactions.
+inductive Run : List (Commit × Action) → State → Prop
+  | empty : Run [] State.empty
+  | step (c) : Run hist s → applyCommit s c = .ok (s', tx) → Run (hist ++ [(c, tx)]) s'
+
+def Creates (tx : Action) (cid : ContractId) (t : TestToken) : Prop :=
+  Action.create cid t ∈ tx.nodes
+
+def NamesTransfer (cmd : Cmd) (transfer : Transfer) : Prop :=
+  cmd = .create (.tokenTransferOffer { transfer }) ∨
+  ∃ rulesCid expectedAdmin actors,
+    cmd = .exercise rulesCid (.TransferFactory_Transfer expectedAdmin transfer) actors
+
+theorem offer_consent (hrun : Run TestToken Choice hist s)
+    (hl : s.lookup cid = some (.tokenTransferOffer o)) :
+    ∃ c tx, (c, tx) ∈ hist ∧ Creates tx cid (.tokenTransferOffer o) ∧
+      c.requester = o.transfer.sender ∧ NamesTransfer c.cmd o.transfer
+```
+
+In words: every active offer was created by a commit in the ledger's history
+that its **sender submitted** and whose command named **exactly the offer's
+transfer** (receiver, amount, instrument, deadlines). The command either
+created the offer directly or instructed the transfer through the factory,
+which checked the deadlines at the time.
+
+**Why it is needed.** `ownership` says that a commit by someone else lowers
+`p`'s balance only by accepting an offer from `p`. `offer_consent` says that
+`p` asked for exactly that offer. Together they give the brief's "consent
+given through a contract they signed" across the two steps of a transfer.
+This is the first property that needs reachability for more than unique ids.
+It is about history, so it is stated over `Run` (reachability with the list
+of commits), not over a single step.
+
+**Why I expect it to hold.** An offer's signatories are its sender and the
+instrument admin.
+- A root create of an offer needs both, so with a single requester (D9) the
+  requester is the sender (who must then also be the admin).
+- The only choice that creates an offer is `TransferFactory_Transfer`. Its
+  controller is the transfer's sender, and it creates the offer from the
+  choice argument, unchanged.
+- Offers are never modified, and contract ids are never reused, so the
+  commit that created an active offer is in the history.
+
+**Proof plan.** Induction on `Run`. The step needs a new key lemma, proved per
+command and choice in the same style as `applyCommit_weight`: every contract
+active after a commit was either active before or is created in its
+transaction, and every offer created in a transaction comes from a command
+that names its transfer, with the sender as actor or requester.
+
+**Questions.**
+1. Is the strength right? It pins the exact transfer, not just "the sender
+   submitted something". I could weaken it to the sender alone, but naming
+   the transfer is what makes it consent to *these terms*.
+2. `NamesTransfer` lists the two commands that can ask for an offer. That is
+   a fact about this code's choices, not a ledger rule. Adding a choice that
+   creates offers would mean extending it, and that would be a change to the
+   reviewed statement. Is that acceptable, or would you prefer a formulation
+   that doesn't enumerate choices? (One option: "the sender was the requester
+   or an actor of an exercise enclosing the create". That is closer to
+   authorization, weaker on terms.)
