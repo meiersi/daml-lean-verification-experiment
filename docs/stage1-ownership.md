@@ -1,10 +1,23 @@
-# Stage 1: balance changes and ownership (proposal, REVIEW POINT)
+# Stage 1: ownership, and its key lemma
 
-The statement is `Stage1.balance_change` in
-[`SpliceLean/Stage1/Ownership.lean`](../SpliceLean/Stage1/Ownership.lean),
-stated with `sorry -- pending property`. The ledger model it rests on is in
-[`SpliceLean/Ledger.lean`](../SpliceLean/Ledger.lean), and the templates are in
+**Agreed and proved (2026-11-15).** The property is `Stage1.ownership`, and it
+is pinned. Its proof rests on the key lemma `Stage1.balance_change`, the exact
+per-command form that this document proposed and that was agreed clause by
+clause. `balance_change` is not pinned: as a lemma, the axiom pin of
+`ownership` covers it. But it is where the code is analysed, and any change to
+it or to `balanceDelta` is a change to how `ownership` is established. Both
+are in [`SpliceLean/Stage1/Ownership.lean`](../SpliceLean/Stage1/Ownership.lean).
+The ledger model is in [`SpliceLean/Ledger.lean`](../SpliceLean/Ledger.lean),
+and the templates are in
 [`SpliceLean/Stage1/TestTokenV1.lean`](../SpliceLean/Stage1/TestTokenV1.lean).
+
+Why the lemma is needed: `ownership` speaks of one party and only bounds what
+other parties' commits do. A proof has to know what each choice does to every
+balance, and that is the strengthened, exact statement `balance_change`. A
+direct proof of `ownership` would redo the same body analysis with a weaker
+invariant.
+
+The rest of this document is the proposal as reviewed, kept for the record.
 
 This is the fourth version. History (2026-11-15):
 

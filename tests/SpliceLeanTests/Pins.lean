@@ -18,74 +18,33 @@ For each reviewed property `P`:
 Update a pin only together with the maintainer's agreement, recorded in
 `JOURNAL.md`.
 
-Pinned here: the statement and the Stage 1 definitions it names. The
-ledger model it rests on (`Ledger.applyCommit`, `Ledger.Reachable` and what
-they use) is reviewed through the commits that change `SpliceLean/Ledger.lean`.
+Pinned here: each property's statement and the Stage 1 definitions it
+names. The ledger model it rests on (`Ledger.applyCommit`, `Ledger.Reachable`
+and what they use) is reviewed through the commits that change
+`SpliceLean/Ledger.lean`. Lemmas are not pinned, however central: the axiom
+pin of the property they serve covers them.
 -/
 
 
--- Stage 1: balance changes (agreed 2026-11-15)
+-- Stage 1: ownership (agreed 2026-11-15). Proved from the key lemma
+-- `Stage1.balance_change` (not pinned; see docs/stage1-ownership.md).
 
 /--
-info: Stage1.balance_change : ∀ (q : Daml.Party) (i : Stage1.InstrumentId) {s s' : Stage1.State}
+info: Stage1.ownership : ∀ (p : Daml.Party) (i : Stage1.InstrumentId) {s s' : Stage1.State}
   {c : Ledger.Commit Stage1.TestToken Stage1.Choice} {tx : Stage1.Action},
   Ledger.Reachable Stage1.TestToken Stage1.Choice s →
     Ledger.applyCommit s c = Except.ok (s', tx) →
-      Stage1.balance q i s' = Stage1.balance q i s + Stage1.balanceDelta s q i c.cmd
+      c.requester ≠ p →
+        Stage1.balance p i s' = Stage1.balance p i s ∨
+          ∃ cid actors o,
+            c.cmd = Ledger.Cmd.exercise cid Stage1.Choice.TransferInstruction_Accept actors ∧
+              Ledger.State.lookup s cid = some (Stage1.TestToken.tokenTransferOffer o) ∧
+                o.transfer.sender = p ∧
+                  o.transfer.receiver = c.requester ∧
+                    o.transfer.instrumentId = i ∧ Stage1.balance p i s' = Stage1.balance p i s - o.transfer.amount
 -/
 #guard_msgs in
-#check @Stage1.balance_change
-
-/--
-info: def Stage1.balanceDelta : Stage1.State → Daml.Party → Stage1.InstrumentId → Stage1.Cmd → Daml.Decimal :=
-fun s q i x =>
-  match x with
-  | Ledger.Cmd.create t => Stage1.amountOf q i t
-  | Ledger.Cmd.archive cid actors =>
-    match Ledger.State.lookup s cid with
-    | some t => -Stage1.amountOf q i t
-    | none => 0
-  | Ledger.Cmd.fetch cid actors => 0
-  | Ledger.Cmd.exercise cid (Stage1.Choice.TransferFactory_PublicFetch expectedAdmin actor) actors => 0
-  | Ledger.Cmd.exercise cid Stage1.Choice.TransferInstruction_Withdraw actors =>
-    match Ledger.State.lookup s cid with
-    | some (Stage1.TestToken.tokenTransferOffer o) =>
-      Stage1.amountOf q i
-          (Stage1.TestToken.token
-            {
-              holding :=
-                have __src := Stage1.transferHoldingView o.transfer;
-                { owner := __src.owner, instrumentId := __src.instrumentId, amount := __src.amount, lock := none } }) -
-        Stage1.amountOf q i (Stage1.TestToken.tokenTransferOffer o)
-    | x => 0
-  | Ledger.Cmd.exercise cid Stage1.Choice.TransferInstruction_Reject actors =>
-    match Ledger.State.lookup s cid with
-    | some (Stage1.TestToken.tokenTransferOffer o) =>
-      Stage1.amountOf q i
-          (Stage1.TestToken.token
-            {
-              holding :=
-                have __src := Stage1.transferHoldingView o.transfer;
-                { owner := __src.owner, instrumentId := __src.instrumentId, amount := __src.amount, lock := none } }) -
-        Stage1.amountOf q i (Stage1.TestToken.tokenTransferOffer o)
-    | x => 0
-  | Ledger.Cmd.exercise cid Stage1.Choice.TransferInstruction_Accept actors =>
-    match Ledger.State.lookup s cid with
-    | some (Stage1.TestToken.tokenTransferOffer o) =>
-      Stage1.amountOf q i
-          (Stage1.TestToken.token
-            {
-              holding :=
-                have __src := Stage1.transferHoldingView o.transfer;
-                { owner := o.transfer.receiver, instrumentId := __src.instrumentId, amount := __src.amount,
-                  lock := none } }) -
-        Stage1.amountOf q i (Stage1.TestToken.tokenTransferOffer o)
-    | x => 0
-  | Ledger.Cmd.exercise cid (Stage1.Choice.TransferInstruction_Update extraActors) actors => 0
-  | Ledger.Cmd.exercise cid (Stage1.Choice.TransferFactory_Transfer expectedAdmin transfer) actors => 0
--/
-#guard_msgs in
-#print Stage1.balanceDelta
+#check @Stage1.ownership
 
 /--
 info: def Stage1.balance : Daml.Party → Stage1.InstrumentId → Stage1.State → Daml.Decimal :=
@@ -121,29 +80,16 @@ fun x =>
 #print Stage1.holdingView?
 
 /--
-info: 'Stage1.balance_change' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: def Stage1.transferHoldingView : Stage1.Transfer → Stage1.HoldingView :=
+fun transfer =>
+  { owner := transfer.sender, instrumentId := transfer.instrumentId, amount := transfer.amount,
+    lock :=
+      some
+        { holders := [transfer.sender, transfer.instrumentId.admin], expiresAt := some transfer.executeBefore,
+          expiresAfter := none, context := some ("transfer to " ++ Daml.showParty transfer.receiver) } }
 -/
 #guard_msgs in
-#print axioms Stage1.balance_change
-
--- Stage 1: ownership (agreed 2026-11-15), proved as a corollary of balance_change
-
-/--
-info: Stage1.ownership : ∀ (p : Daml.Party) (i : Stage1.InstrumentId) {s s' : Stage1.State}
-  {c : Ledger.Commit Stage1.TestToken Stage1.Choice} {tx : Stage1.Action},
-  Ledger.Reachable Stage1.TestToken Stage1.Choice s →
-    Ledger.applyCommit s c = Except.ok (s', tx) →
-      c.requester ≠ p →
-        Stage1.balance p i s' = Stage1.balance p i s ∨
-          ∃ cid actors o,
-            c.cmd = Ledger.Cmd.exercise cid Stage1.Choice.TransferInstruction_Accept actors ∧
-              Ledger.State.lookup s cid = some (Stage1.TestToken.tokenTransferOffer o) ∧
-                o.transfer.sender = p ∧
-                  o.transfer.receiver = c.requester ∧
-                    o.transfer.instrumentId = i ∧ Stage1.balance p i s' = Stage1.balance p i s - o.transfer.amount
--/
-#guard_msgs in
-#check @Stage1.ownership
+#print Stage1.transferHoldingView
 
 /--
 info: 'Stage1.ownership' depends on axioms: [propext, Classical.choice, Quot.sound]

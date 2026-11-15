@@ -2,26 +2,27 @@ import SpliceLean.Stage1.TestTokenV1
 import SpliceLean.LedgerLemmas
 
 /-!
-# Stage 1: balance changes, and ownership (agreed 2026-11-15)
+# Stage 1: ownership, and its key lemma (agreed 2026-11-15)
 
 *An owner's holdings change only with that owner's consent, given directly or
 through a contract they signed* (EXPERIMENT.md). Prose and rationale:
 `docs/stage1-ownership.md`.
 
-The statement characterises, for every command, how it changes every party's
-**balance** in every instrument: the total amount of the party's holdings,
-locked or not (a transfer offer is a holding of its sender). The change is
-given exactly, by `balanceDelta`, which is defined by cases on the command
-and, for exercises, on the choice. Ownership and supply can be read off it:
+**The property: `ownership`** (end of file; pinned). In a commit whose
+requester is not `p`, `p`'s balance of every instrument is unchanged, except
+when the requester accepts an offer that `p` sent them; then it falls by
+exactly the offered amount. A **balance** is the total amount of a party's
+holdings in an instrument, locked or not (an offer is a holding of its
+sender).
 
-* *ownership*: `balanceDelta` is non-zero for a party other than the
-  requester only where that party signed the contract that moves it (once
-  `Accept` is mirrored: the sender of an accepted offer);
-* *supply*: summed over all parties, `balanceDelta` is non-zero only for
-  creates and archives of holdings (minting and burning).
-
-`balanceDelta` grows by one clause per mirrored choice; each clause is part of
-the reviewed statement (`docs/stage1-ownership.md` lists the planned ones).
+**The key lemma: `balance_change`.** `ownership` is a statement about one
+party and only bounds what others' commits do. Its proof needs the stronger,
+exact statement: every successful command changes *every* party's balance by
+`balanceDelta`, defined by cases on the command and, for exercises, on the
+choice (one clause per choice, "what it creates minus what it consumes").
+That is where the code is analysed, body by body. `ownership` then follows
+from it and the authorization checks. The same lemma gives supply: summed
+over all parties, every exercise changes nothing.
 -/
 
 namespace Stage1
@@ -399,9 +400,10 @@ theorem reachable_wf {s : State} (h : Reachable TestToken Choice s) : s.WF := by
   | empty => exact State.wf_empty
   | step c _ hc ih => exact (applyCommit_balance ih hc).1
 
-/-- **Balance changes (Stage 1).** A valid commit on a reachable ledger changes
-every party's balance of every instrument by exactly `balanceDelta`.
-Agreed 2026-11-15 (docs/stage1-ownership.md). -/
+/-- **Key lemma for `ownership`.** A valid commit on a reachable ledger changes
+every party's balance of every instrument by exactly `balanceDelta`. The
+clauses of `balanceDelta` were agreed with the maintainer (2026-11-15,
+docs/stage1-ownership.md). -/
 theorem balance_change (q : Party) (i : InstrumentId) {s s' : State}
     {c : Commit TestToken Choice} {tx : Action}
     (hs : Reachable TestToken Choice s) (hc : applyCommit s c = .ok (s', tx)) :

@@ -387,3 +387,20 @@ decided and why.
 - **Asked (maintainer):** is `balance_change` needed to prove it? Not
   strictly, but a direct proof would redo the same per-choice body analysis
   (see the reply in the session; summary in the next entry once decided).
+
+## 2026-11-15 — `ownership` is the property; `balance_change` is its key lemma
+
+- **Decided (maintainer).** Pin the ownership theorem, and call out
+  `balance_change` as the key lemma it needs, "essentially the strengthened
+  form that we were looking for".
+- **Done.** `Pins.lean` pins `ownership`'s statement, its axioms, and every
+  Stage 1 definition it names: `balance`, `amountOf`, `holdingView?`, and
+  now `transferHoldingView`. The pins of `balance_change` and `balanceDelta`
+  are removed, because lemmas are not pinned (the file header now says so)
+  and `ownership`'s axiom pin covers them. The header of `Ownership.lean`,
+  the docstring of `balance_change` and `docs/stage1-ownership.md` describe
+  this structure and why the lemma is needed.
+- **Why a strengthened lemma.** `ownership` is about one party and only
+  bounds other parties' commits. Proving it needs what each choice does to
+  every balance, exactly. This is the "strengthening" EXPERIMENT.md
+  anticipated, here across choices rather than across steps of a workflow.
