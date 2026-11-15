@@ -712,3 +712,30 @@ decided and why.
   ACS before + created − consumed, read off the actions), proved once for
   the primitives and for sequencing, and lifted to commits; (3) Stage 1's
   proofs moved onto it, pinned statements unchanged.
+
+## 2026-11-15 — Groundwork done
+
+- **Done.**
+  1. `SpliceLean/Daml/Helpers.lean`: `require`, `requireMatchExpected`,
+     the deadline assertions, generic, with their `_ok` and `lawful_`
+     lemmas.
+  2. `SpliceLean/LedgerEffect.lean` (~420 lines, generic): `created` and
+     `consumed` read off a transaction's nodes; `Effect s C X s'` (ACS after
+     = before + C − ids of X, C fresh and satisfying `ensure`, X consuming
+     distinct active-or-created contracts); its consequences (`wf`,
+     `sumBy`, `lookup`, `ensure_of_lookup`); composition (`refl`, `add`,
+     `remove`, `trans`); `Update.Lawful` with closure lemmas and the
+     `lawful` tactic; the per-stage obligation `LawfulChoices`;
+     `applyCommit_effect`; `Reachable.wf`, `Run.wf`, `Reachable.ensure`.
+  3. Stage 1: `LawfulChoices TestToken Choice` (`Stage1/Lawful.lean`, ~50
+     lines, every body by the tactic). `reachable_wf`, `run_wf` and
+     `reachable_ens` are now the generic ones. Pins unchanged.
+- **Not done (deliberately).** `body_spec` and `step_escrow` still analyse
+  the bodies themselves. Moving them onto `Effect` would need, per choice,
+  exactly what its transaction creates and consumes. That is the shape
+  Stage 2's proofs will take from the start; porting Stage 1 is optional.
+- **Hard.** The `lawful` tactic first timed out: `apply lawful_bind` tried
+  to unify a `match` with a `bind` by unfolding. Every step now runs
+  `with_reducible`, and `intro` must not unfold `Lawful`.
+- **For Stage 2, per choice:** lawful (by the tactic), plus a content lemma
+  (created and consumed). Every commit-level fact comes from the effect.

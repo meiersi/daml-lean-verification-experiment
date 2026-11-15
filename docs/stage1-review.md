@@ -142,11 +142,11 @@ the target packages are vetted, and for single-requester commits.
    `total_supply` should carry over. With an arbitrary further vetted
    implementation, finding 2 needs to be settled first, probably with a Daml
    test against the original packages.
-2. **Lift the commit-level skeleton into `Ledger`.** Make "each body
+2. *Done 2026-11-15 (`LedgerEffect.lean`).* **Lift the commit-level skeleton into `Ledger`.** Make "each body
    satisfies its spec" an obligation, so that `applyCommit_weight`,
    `reachable_wf` and `run_wf` become generic. Each stage would then only
    prove its `body_spec`.
-3. **Move the Daml stdlib helpers** (`require`, `requireMatchExpected`, the
+3. *Done 2026-11-15 (`Daml/Helpers.lean`).* **Move the Daml stdlib helpers** (`require`, `requireMatchExpected`, the
    deadline assertions) and their `_ok` lemmas into `SpliceLean/Daml/`, for
    reuse.
 4. **D9/D10 stay for all planned stages** (maintainer, 2026-11-15: "we

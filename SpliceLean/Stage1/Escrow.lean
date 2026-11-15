@@ -698,10 +698,8 @@ theorem step_escrow {s s' : State} {c : Commit TestToken Choice} {tx : Action} (
 
 /-- Every contract on a reachable ledger satisfies its template's `ensure`. -/
 theorem reachable_ens {s : State} (h : Reachable TestToken Choice s) :
-    ∀ c t, s.lookup c = some t → Template.ensure t = true := by
-  induction h with
-  | empty => intro c t hl; simp [State.lookup, State.empty] at hl
-  | step c hprev hc ih => exact (step_escrow (reachable_wf hprev) ih hc).1
+    ∀ c t, s.lookup c = some t → Template.ensure t = true :=
+  h.ensure
 
 /-- **Transfers refine the escrow spec (Stage 1).** Every commit on a
 reachable ledger is one step of the escrow system, taken by the commit's

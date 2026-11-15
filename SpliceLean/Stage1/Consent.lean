@@ -92,10 +92,8 @@ theorem step_offer {s s' : State} {c : Commit TestToken Choice} {tx : Action}
 
 /-- Every state of a run is well formed. -/
 theorem run_wf {hist : List (Commit TestToken Choice × Action)} {s : State}
-    (h : Run TestToken Choice hist s) : s.WF := by
-  induction h with
-  | empty => exact State.wf_empty
-  | step c _ hc ih => exact (applyCommit_weight (fun _ _ => false) ih hc).1
+    (h : Run TestToken Choice hist s) : s.WF :=
+  h.wf
 
 /-- **Consent to offers (Stage 1).** In any run from the empty
 ledger, every active offer was created by a commit in the history that its

@@ -467,6 +467,13 @@ theorem Reachable.wf {s : State T} (h : Reachable T Ch s) : s.WF := by
   | empty => exact State.wf_empty
   | step c _ hc ih => exact (applyCommit_effect ih hc).wf ih
 
+/-- Every state of a run is well formed. -/
+theorem Run.wf {hist : List (Commit T Ch × Action T Ch)} {s : State T} (h : Run T Ch hist s) :
+    s.WF := by
+  induction h with
+  | empty => exact State.wf_empty
+  | step c _ hc ih => exact (applyCommit_effect ih hc).wf ih
+
 /-- Every contract on a reachable ledger satisfies its template's `ensure`. -/
 theorem Reachable.ensure {s : State T} (h : Reachable T Ch s) :
     ∀ cid t, s.lookup cid = some t → Template.ensure t = true := by

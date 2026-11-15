@@ -342,9 +342,7 @@ theorem applyCommit_weight (P : Party → InstrumentId → Bool) {s s' : State}
     exact ⟨(body_spec hwf hl hb).1, (body_spec hwf hl hb).2.1 P⟩
 
 /-- Every reachable state is well formed. -/
-theorem reachable_wf {s : State} (h : Reachable TestToken Choice s) : s.WF := by
-  induction h with
-  | empty => exact State.wf_empty
-  | step c _ hc ih => exact (applyCommit_weight (fun _ _ => false) ih hc).1
+theorem reachable_wf {s : State} (h : Reachable TestToken Choice s) : s.WF :=
+  h.wf
 
 end Stage1
