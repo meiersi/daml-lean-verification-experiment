@@ -1,6 +1,7 @@
 import SpliceLean.Daml.Prelude
 import SpliceLean.Ledger
 import SpliceLean.Stage1.TestTokenV1
+import SpliceLean.Stage1.Ownership
 
 /-!
 # SpliceLean

@@ -134,5 +134,26 @@ decided and why.
   also be an actor to lend authority to the consequences.
 - **Noticed, for the statement.** In TestTokenV1, `TransferInstruction_Accept`
   and `_Reject` do not check `executeBefore`. The API says registries SHOULD
-  NOT execute after it (TI:26-28) but does not require it. So the receiver can
+  NOT execute after it (TI:26-30) but does not require it. So the receiver can
   accept after the deadline.
+
+## 2026-11-15 — Stage 1, step 3: ownership statement proposed (REVIEW POINT)
+
+- **Done.** `SpliceLean/Stage1/Ownership.lean`: `Stage1.ownership`, stated
+  with `sorry -- pending property`, and its definitions (holdings, nodes with
+  their enclosing exercises, the *consent point*, `OnOwnersBehalf`). Prose,
+  per-choice rationale and four questions: `docs/stage1-ownership.md`. Lean
+  tests evaluate the definitions on a mint and on a delegated archive. The
+  Daml Script test `test_finding_acceptAfterExecuteBefore` (new
+  `Findings.daml`) confirms that the receiver can accept after the deadline.
+- **Decided (proposed).** Consent is located per node, at the innermost
+  exercise that runs on the owner's signature without the owner acting. This
+  follows cf-docs' authorization context: below an exercise, authority is its
+  actors plus the input contract's signatories. The statement is
+  choice-agnostic: it names the effects an offer may have, not the choices.
+  So it stays the same while the choices are added one at a time.
+- **Decided (proposed).** No deadline clause, because it would be false for
+  TestTokenV1 (question 2 in the doc).
+- **Awaiting review:** the statement and every definition it depends on,
+  including the ledger model (`b428f5f`), D7, and the Findings test. Not
+  pinned yet; nothing is proved yet.

@@ -1,0 +1,27 @@
+-- | Findings about the Stage 1 module, as Daml Script tests. Not ported from
+-- Splice: each test pins down a behaviour that the ownership statement has to
+-- take into account (see docs/stage1-ownership.md).
+module Splice.Testing.Tokens.TestTokenV1.Findings where
+
+import DA.Time
+
+import Daml.Script
+
+import Splice.Testing.Tokens.TestTokenV1
+import Splice.Testing.Tokens.TestTokenV1.TestTransferInstructionV1
+
+-- | `TransferInstruction_Accept` does not check `executeBefore`: the receiver
+-- can still accept after the deadline. Meanwhile the sender's wallet already
+-- counts the offered amount as unlocked (the lock expires at
+-- `executeBefore`), although the sender cannot spend it. The same holds in
+-- the original TestTokenV1 (T:83-91), whose accept body is the same.
+test_finding_acceptAfterExecuteBefore : Script ()
+test_finding_acceptAfterExecuteBefore = do
+  env@TestEnv{..} <- setupTest
+  Right _ <- transferV1Cmd env (actAs alice) transferV1
+  [instrCid] <- listTransferInstructions bob
+  passTime (days 8) -- transferV1.executeBefore is 7 days after setup
+  checkUnlockedBalance alice instrId 1000.0
+  submit bob $ exerciseCmd instrCid TransferInstruction_Accept
+  checkUnlockedBalance bob instrId 10.0
+  checkUnlockedBalance alice instrId 990.0

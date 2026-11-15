@@ -80,4 +80,31 @@ def aliceDelegation : Contract TestToken := .other ⟨[alice], [bob], 7⟩
     ⟨[bob, admin], 0, [.exerciseOther 1 0 [bob] false [.archive 0 [alice, admin]]]⟩])
   == some "missing authorization (archive)"
 
+/-! ## The definitions of the proposed ownership statement, on real transactions -/
+
+/-- The transaction of the last commit, after running the others. -/
+def txOf (before : List (Commit TestToken Choice)) (c : Commit TestToken Choice) :
+    Except Daml.Text (List Action) := do
+  let s ← run before
+  return (← applyCommit s c).2
+
+def consentPoints (p : Daml.Party) (tx : List Action) : List (Option Action) :=
+  (nodes tx).filterMap fun (path, n) =>
+    if changesHoldingOf p n then some (consentPoint p path n) else none
+
+-- Minting changes one holding of alice, and her consent is direct (no
+-- consent point; she is a requester). It changes no holding of the admin.
+#guard match txOf [] (mint 1000) with
+  | .ok tx => (consentPoints alice tx).map Option.isNone == [true] && (consentPoints admin tx).isEmpty
+  | .error _ => false
+
+-- Archiving through alice's delegation: one holding of alice changes, and the
+-- consent point is the exercise on the contract she signed.
+#guard match txOf [mint 1000, ⟨[alice], 0, [.create aliceDelegation]⟩]
+    ⟨[bob, admin], 0, [.exerciseOther 1 0 [bob, admin] false [.archive 0 [alice, admin]]]⟩ with
+  | .ok tx => match consentPoints alice tx with
+    | [some (.exercise 1 (.other _) _ _ _ _)] => true
+    | _ => false
+  | .error _ => false
+
 end Stage1.Tests
