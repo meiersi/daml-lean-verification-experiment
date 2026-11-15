@@ -140,9 +140,11 @@ the target packages are vetted, and for single-requester commits.
 3. **Move the Daml stdlib helpers** (`require`, `requireMatchExpected`, the
    deadline assertions) and their `_ok` lemmas into `SpliceLean/Daml/`, for
    reuse.
-4. **When to lift D9/D10** (maintainer). Multiple requesters would change
-   `ownership`'s hypothesis to `p ∉ requesters` and the minting story;
-   `balance_change` and `total_supply` would need only small changes.
+4. **D9/D10 stay for all planned stages** (maintainer, 2026-11-15: "we
+   don't need it for any of the planned stages, let's push it out"). When
+   lifted, multiple requesters would change `ownership`'s hypothesis to
+   `p ∉ requesters` and the minting story; `balance_change` and
+   `total_supply` would need only small changes.
 5. **Candidate properties** that need reachability beyond unique ids, for
    later: no negative balances; no locked `Token`; the sender of an offer can
    always withdraw it (liveness).
@@ -151,5 +153,4 @@ the target packages are vetted, and for single-requester commits.
 
 - Approve the end of Stage 1.
 - The vetting state for Stage 2 (item 1).
-- Whether to do items 2 and 3 before starting Stage 2 (recommended), and when
-  to lift D9 and D10.
+- Whether to do items 2 and 3 before starting Stage 2 (recommended).

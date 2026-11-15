@@ -569,3 +569,12 @@ decided and why.
 - **Still awaiting review** (docs/stage1-review.md): the end of Stage 1, the
   vetting state for Stage 2, the groundwork before Stage 2, and when to lift
   D9/D10.
+
+## 2026-11-15 — D9/D10 deferred
+
+- **Decided (maintainer).** "we don't need it for any of the planned stages,
+  let's push it out": single-requester (D9) and single-command (D10) commits
+  stay for all planned stages. Recorded in DEVIATIONS.md and the stage
+  review.
+- **Still awaiting review:** the end of Stage 1, the vetting state for
+  Stage 2, and the groundwork before Stage 2.

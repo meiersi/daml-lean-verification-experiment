@@ -126,6 +126,8 @@ No property is proved yet, so every entry's effect is "none so far".
 - **Classification.** Under-approximation.
 - **Effect.** None so far. Properties proved under D9 say nothing yet about
   commits with several requesters.
+- **Kept** for all planned stages (maintainer, 2026-11-15); lifting it is
+  deferred beyond them.
 
 ## D10. Commits have a single root command
 
@@ -143,6 +145,8 @@ No property is proved yet, so every entry's effect is "none so far".
   `cf51f0b`. A property of single transitions, such as ownership, does not
   carry over to a multi-command transition without composing it.
 - **Effect.** None so far.
+- **Kept** for all planned stages (maintainer, 2026-11-15); lifting it is
+  deferred beyond them.
 
 
 ## D11. Some failure messages are shortened
