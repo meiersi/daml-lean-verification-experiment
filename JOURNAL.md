@@ -489,3 +489,25 @@ decided and why.
   properties. Worth doing before Stage 2 adds choices.
 - **Stage 1 now has three pinned, proved properties:** `ownership`,
   `total_supply` and `offer_consent`.
+
+## 2026-11-15 — Body lemmas unified; Stage 1 review written (REVIEW POINT)
+
+- **Asked (maintainer).** Add the unified per-body lemmas, then update the
+  stage review.
+- **Done.** The Stage 1 proofs are split by role:
+  - `Holdings.lean`: definitions and weights;
+  - `Bodies.lean`: `body_spec`, one lemma per choice body, returning
+    everything at once: `WF`, the change of every weight, and where new
+    offers come from. With it: `applyCommit_weight` and `reachable_wf`;
+  - `Ownership.lean`, `Supply.lean` and `Consent.lean`: the properties.
+
+  The `exercise` case of `step_offer` is now a call to `body_spec` (about
+  100 lines replaced by 15), and `exercise_weight` is gone. The `*_lookup`
+  helpers moved to `Bodies.lean`. `run_wf` was added. The pins are
+  unchanged, so every agreed statement is identical.
+- **Done.** `docs/stage1-review.md`: status against "done when", the three
+  properties, the proof architecture, deviations, findings, the
+  retrospective, before-Stage-2 items and the decisions requested.
+- **Hard.** Merging the two proofs of the factory case. The offer part needs
+  the action lists and the fresh id from `create_ok`, which the weight part
+  had discarded.
