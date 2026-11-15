@@ -5,8 +5,11 @@ import SpliceLean
 
 The happy-path transfer test follows once the transfer choices are mirrored.
 Until then, these check that the model does what the Daml ledger does with
-the templates alone: mint (`TestTokenV1_RegistryV1.mint`, a create by owner
-and admin), archive, and reject what Daml rejects.
+the templates alone: create, archive, and reject what Daml rejects.
+
+Commits have a single requester (DEVIATIONS.md, D9). So the Daml tests'
+`mint` (a create by owner and admin together) has no counterpart, and only
+the admin can mint, to itself. Tokens reach other owners by transfer.
 -/
 
 namespace Stage1.Tests
@@ -18,69 +21,12 @@ def alice : Daml.Party := "alice"
 def bob : Daml.Party := "bob"
 def instrId : InstrumentId := ⟨admin, "X1"⟩
 
-def aliceToken (amount : Daml.Decimal) : Contract TestToken :=
-  .target (.token ⟨⟨alice, instrId, amount, none⟩⟩)
+def tokenOf (owner : Daml.Party) (amount : Daml.Decimal) : TestToken :=
+  .token ⟨⟨owner, instrId, amount, none⟩⟩
 
 /-- Run commits in order from the empty ledger. -/
 def run (cs : List (Commit TestToken Choice)) : Except Daml.Text State :=
   cs.foldlM (fun s c => (·.1) <$> applyCommit s c) State.empty
-
-def isOk {α} : Except Daml.Text α → Bool
-  | .ok _ => true
-  | .error _ => false
-
-def errorOf {α} : Except Daml.Text α → Option Daml.Text
-  | .ok _ => none
-  | .error e => some e
-
-/-- `mint`: owner and admin create a token. -/
-def mint (amount : Daml.Decimal) : Commit TestToken Choice :=
-  ⟨[alice, admin], 0, [.create (aliceToken amount)]⟩
-
--- Minting works, and the token is active under id 0.
-#guard match run [mint 1000] with
-  | .ok s => s.lookup 0 == some (aliceToken 1000) && s.nextId == 1
-  | .error _ => false
-
--- Owner and admin together can archive it.
-#guard match run [mint 1000, ⟨[alice, admin], 0, [.archive 0 [alice, admin]]⟩] with
-  | .ok s => s.active.isEmpty
-  | .error _ => false
-
--- Neither can mint alone: both are signatories.
-#guard errorOf (run [⟨[alice], 0, [.create (aliceToken 1000)]⟩]) == some "missing authorization (create)"
-#guard errorOf (run [⟨[admin], 0, [.create (aliceToken 1000)]⟩]) == some "missing authorization (create)"
-
--- `ensure`: no non-positive amounts.
-#guard errorOf (run [⟨[alice, admin], 0, [.create (aliceToken 0)]⟩]) == some "template precondition violated"
-
--- The owner alone cannot archive; nor can bob, even with the admin.
-#guard errorOf (run [mint 1000, ⟨[alice], 0, [.archive 0 [alice, admin]]⟩]) == some "missing authorization (archive)"
-#guard errorOf (run [mint 1000, ⟨[bob, admin], 0, [.archive 0 [bob, admin]]⟩]) == some "actors are not the controllers"
-
--- No double spend: an archived token cannot be archived again.
-#guard errorOf (run [mint 1000,
-    ⟨[alice, admin], 0, [.archive 0 [alice, admin], .archive 0 [alice, admin]]⟩]) == some "contract not active"
-
--- Delegation through other code: alice signs a contract that lets bob act
--- with her authority. The admin's authority still has to come from somewhere,
--- so bob alone cannot archive alice's token through it ...
-def aliceDelegation : Contract TestToken := .other ⟨[alice], [bob], 7⟩
-
-#guard errorOf (run [mint 1000, ⟨[alice], 0, [.create aliceDelegation]⟩,
-    ⟨[bob], 0, [.exerciseOther 1 0 [bob] false [.archive 0 [alice, admin]]]⟩])
-  == some "missing authorization (archive)"
-
--- ... but bob and the admin together can, as the actors of a choice on it:
--- alice consented by signing it. (The consequences run with the actors and
--- the contract's signatories as authorizers, not the requesters.)
-#guard isOk (run [mint 1000, ⟨[alice], 0, [.create aliceDelegation]⟩,
-    ⟨[bob, admin], 0, [.exerciseOther 1 0 [bob, admin] false [.archive 0 [alice, admin]]]⟩])
-#guard errorOf (run [mint 1000, ⟨[alice], 0, [.create aliceDelegation]⟩,
-    ⟨[bob, admin], 0, [.exerciseOther 1 0 [bob] false [.archive 0 [alice, admin]]]⟩])
-  == some "missing authorization (archive)"
-
-/-! ## The definitions of the proposed ownership statement, on real transactions -/
 
 /-- The transaction of the last commit, after running the others. -/
 def txOf (before : List (Commit TestToken Choice)) (c : Commit TestToken Choice) :
@@ -88,23 +34,44 @@ def txOf (before : List (Commit TestToken Choice)) (c : Commit TestToken Choice)
   let s ← run before
   return (← applyCommit s c).2
 
-def consentPoints (p : Daml.Party) (tx : List Action) : List (Option Action) :=
-  (nodes tx).filterMap fun (path, n) =>
-    if changesHoldingOf p n then some (consentPoint p path n) else none
+def errorOf {α} : Except Daml.Text α → Option Daml.Text
+  | .ok _ => none
+  | .error e => some e
 
--- Minting changes one holding of alice, and her consent is direct (no
--- consent point; she is a requester). It changes no holding of the admin.
-#guard match txOf [] (mint 1000) with
-  | .ok tx => (consentPoints alice tx).map Option.isNone == [true] && (consentPoints admin tx).isEmpty
+/-- The admin mints to itself. -/
+def adminMint (amount : Daml.Decimal) : Commit TestToken Choice :=
+  ⟨admin, 0, [.create (tokenOf admin amount)]⟩
+
+-- The admin can mint to itself; the token is active under id 0.
+#guard match run [adminMint 1000] with
+  | .ok s => s.lookup 0 == some (tokenOf admin 1000) && s.nextId == 1
   | .error _ => false
 
--- Archiving through alice's delegation: one holding of alice changes, and the
--- consent point is the exercise on the contract she signed.
-#guard match txOf [mint 1000, ⟨[alice], 0, [.create aliceDelegation]⟩]
-    ⟨[bob, admin], 0, [.exerciseOther 1 0 [bob, admin] false [.archive 0 [alice, admin]]]⟩ with
-  | .ok tx => match consentPoints alice tx with
-    | [some (.exercise 1 (.other _) _ _ _ _)] => true
-    | _ => false
+-- Nobody can mint to alice alone: alice and the admin are both signatories.
+#guard errorOf (run [⟨alice, 0, [.create (tokenOf alice 1000)]⟩]) == some "missing authorization (create)"
+#guard errorOf (run [⟨admin, 0, [.create (tokenOf alice 1000)]⟩]) == some "missing authorization (create)"
+
+-- `ensure`: no non-positive amounts.
+#guard errorOf (run [⟨admin, 0, [.create (tokenOf admin 0)]⟩]) == some "template precondition violated"
+
+-- The admin can archive its own token; bob cannot, whatever actors he names.
+#guard match run [adminMint 1000, ⟨admin, 0, [.archive 0 [admin]]⟩] with
+  | .ok s => s.active.isEmpty
   | .error _ => false
+#guard errorOf (run [adminMint 1000, ⟨bob, 0, [.archive 0 [bob]]⟩]) == some "actors are not the controllers"
+#guard errorOf (run [adminMint 1000, ⟨bob, 0, [.archive 0 [admin]]⟩]) == some "missing authorization (archive)"
+
+-- No double spend: an archived token cannot be archived again.
+#guard errorOf (run [adminMint 1000, ⟨admin, 0, [.archive 0 [admin], .archive 0 [admin]]⟩])
+  == some "contract not active"
+
+/-! ## The definitions of the proposed ownership statement, on real transitions -/
+
+-- After minting, the admin holds one token, alice none; the mint creates it.
+#guard match run [adminMint 1000], txOf [] (adminMint 1000) with
+  | .ok s, .ok tx =>
+    holdingsOf admin s == [⟨admin, instrId, 1000, none⟩] && (holdingsOf alice s).isEmpty &&
+      createdTokens tx == [⟨admin, instrId, 1000, none⟩]
+  | _, _ => false
 
 end Stage1.Tests

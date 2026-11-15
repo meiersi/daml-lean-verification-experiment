@@ -51,14 +51,12 @@ No property is proved yet, so every entry's effect is "none so far".
   gets an id never used before.
 - **Effect.** None so far.
 
-## D4. Actions record no choice arguments of other templates and no results
+## D4. Actions record no exercise results
 
-- **What.** An Exercise node records its choice as `ChoiceRef` (`archive`, a
-  target choice with its arguments, or a number for another template's
-  choice), and no exercise result.
-- **Why.** Other templates' code is not mirrored. Its commands list their
-  consequences directly, so they need neither arguments nor results. Target
-  code in Stage 1 calls no choice whose result it reads.
+- **What.** An Exercise node records its choice (`archive`, or a choice with
+  its arguments) but not the exercise result.
+- **Why.** Target code in Stage 1 calls no choice whose result it reads, and
+  commands are not code that could read one.
 - **Classification.** Exact for ledger states.
 - **Effect.** None so far.
 
@@ -97,8 +95,34 @@ No property is proved yet, so every entry's effect is "none so far".
   submitter can name any set of parties as requesters, so the adversary
   already has every party's authority except `p`'s (and that of whoever `p`
   depends on), and every contract `p` signs is checked in both settings.
-- **Classification.** Not yet classified. It is believed exact for properties
-  about a single honest owner, but this is not proved, and it is an
-  under-approximation in general. Raised for review with the first property
-  statement.
+- **Classification.** Accepted by the maintainer (2026-11-15) without proof.
+  Believed exact for properties about a single honest owner; an
+  under-approximation in general.
 - **Effect.** None so far.
+
+## D8. A closed package set: only the target templates exist
+
+- **What.** The ledger holds contracts of the target templates only, and only
+  their choices can be exercised. Daml ledgers run any vetted package, whose
+  code may exercise target choices and lend its signatories' authority.
+- **Why.** Maintainer decision (2026-11-15): a closed package set corresponds
+  to choosing a package vetting state in which only the target packages are
+  vetted. Modelling other packages as arbitrary contracts (the open world of
+  EXPERIMENT.md) is deferred. A first version of the model had it, at commit
+  `b428f5f`.
+- **Classification.** Under-approximation of an arbitrary vetting state;
+  exact for a vetting state with only the target packages.
+- **Effect.** None so far. Properties proved under D8 hold for such a vetting
+  state only.
+
+## D9. Commits have a single requester
+
+- **What.** `Commit.requester : Party`. Daml commits may have several `actAs`
+  parties, which jointly authorize the root actions.
+- **Why.** Maintainer decision (2026-11-15): single-authorizer commits first,
+  multi-authorizer commits later. A consequence: a `Token` for an owner other
+  than the admin cannot be created by a root action (it needs both), so only
+  the admin can mint, to itself, and tokens reach other owners by transfer.
+- **Classification.** Under-approximation.
+- **Effect.** None so far. Properties proved under D9 say nothing yet about
+  commits with several requesters.

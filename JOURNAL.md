@@ -157,3 +157,32 @@ decided and why.
 - **Awaiting review:** the statement and every definition it depends on,
   including the ledger model (`b428f5f`), D7, and the Findings test. Not
   pinned yet; nothing is proved yet.
+
+## 2026-11-15 — Stage 1, step 3b: statement revised after review (REVIEW POINT)
+
+- **Decided (maintainer).**
+  1. Ownership is stated as a constraint on state transitions (ACS before,
+     transaction, ACS after), not node by node.
+  2. The deadline stays out.
+  3. D7 is accepted.
+  4. The package set is closed: only the target templates, which corresponds
+     to choosing a package vetting state. The open-world simulation of other
+     templates "does not add value at this point".
+  5. Commits have a single requester for now; several come later.
+- **Done.** `Ledger.lean`: `OtherContract`, `Contract`, `Cmd.exerciseOther`
+  and the mutual recursion are gone. Contracts are `T` itself and
+  `Commit.requester` is a single party. `Ownership.lean`: the transition
+  statement (balance of `p`'s holdings up to the accepted and rejected
+  offers, and payment of the accepted ones to their receivers), with
+  `holdingsOf`, `nodes`, `createdTokens` and `settledHolding`.
+  `docs/stage1-ownership.md` is rewritten. DEVIATIONS D8 (closed package set)
+  and D9 (single requester) are added, D7 is marked accepted, and D4 is
+  simplified.
+- **Noted.** The closed package set departs from EXPERIMENT.md's "An open
+  world" bound. That is the maintainer's call, recorded here; the brief is
+  the maintainer's to update.
+- **Noted.** With one requester, no root action can create a `Token` for an
+  owner other than the admin, because it needs the owner and the admin
+  together. Only the admin mints, to itself; tokens reach others by transfer.
+  The Lean happy-path test will start that way.
+- **Awaiting review:** the revised statement and its definitions.
