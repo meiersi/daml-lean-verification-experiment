@@ -800,3 +800,22 @@ decided and why.
 - **Groundwork paid off.** With `LedgerEffect`, Stage 2 needed no new
   ledger-level lemmas: lawfulness was one tactic call per helper.
 - **Next:** step 3, the V2 escrow spec and abstraction (review point).
+
+## 2026-11-15 — Stage 2, step 3: escrow spec with locks proposed (REVIEW POINT)
+
+- **Done.** `SpliceLean/Stage2/Escrow.lean`: the abstract state (free,
+  locked, pending, nextId), 12 steps, the abstraction, and `refines` with
+  `sorry -- pending property`. `docs/stage2-escrow.md`: comparison with
+  Stage 1, the steps, what can be read off, how each pinned Stage 1
+  property translates, design choices, and the expected proof. Three
+  `#guard`s check the abstraction on the scenario.
+- **How the abstraction fared.** The shape carried over. New: locks as
+  their own component (the amount is no longer in the offer); time as a
+  step precondition, with expiry recorded per lock (a time-indexed
+  abstraction would not chain across commits, D2); minted amounts.
+- **Caught while checking the spec against the code.** The V1 controller
+  of withdrawing a mint offer is the stub party, and the model lets any
+  commit name it as requester. The spec's `cancel` and `expireCancel` allow
+  exactly the V1 controllers.
+- **Awaiting review:** the spec and abstraction, and how the Stage 1
+  properties translate.

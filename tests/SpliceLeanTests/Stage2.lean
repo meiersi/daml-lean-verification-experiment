@@ -116,4 +116,25 @@ def transferCmd (now : Daml.Time) (t : TransferV1) : Commit TestToken Choice :=
   | .ok s => s.active.length == 1
   | .error _ => false
 
+
+/-! ## The escrow abstraction along the scenario (proposal) -/
+
+/-- Free amount of `p`, the lock under 4 and whether 5 is pending, after `cs`. -/
+def escrowAfter (cs : List (Commit TestToken Choice)) (p : Daml.Party) :
+    Option (Daml.Decimal × Option Escrow.LockEntry × Bool) :=
+  match run cs with
+  | .ok s => some ((abstraction s).free p instrId, (abstraction s).locked 4,
+      ((abstraction s).pending 5).isSome)
+  | .error _ => none
+
+-- instruct: alice has 990 free, 10 locked until the deadline, and 5 is pending.
+#guard escrowAfter (setup ++ [transferCmd 0 transferV1]) alice
+  == some (990, some ⟨alice, instrId, 10, some (7 * day)⟩, true)
+-- accept: bob has 10 free; the lock and the instruction are gone.
+#guard escrowAfter (setup ++ [transferCmd 0 transferV1, ⟨bob, 0, .exercise 5 .TransferInstruction_Accept⟩]) bob
+  == some (10, none, false)
+-- withdraw after the deadline: the instruction is gone, the lock stays (expired).
+#guard escrowAfter (setup ++ [transferCmd 0 transferV1, ⟨alice, 8 * day, .exercise 5 .TransferInstruction_Withdraw⟩]) alice
+  == some (990, some ⟨alice, instrId, 10, some (7 * day)⟩, false)
+
 end Stage2.Tests
