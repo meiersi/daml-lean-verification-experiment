@@ -408,7 +408,7 @@ theorem balance_change (q : Party) (i : InstrumentId) {s s' : State}
     balance q i s' = balance q i s + balanceDelta s q i c.cmd :=
   (applyCommit_balance (reachable_wf hs) hc).2 q i
 
-/-! ### Ownership, as a corollary (PROPOSED: exact wording awaiting review) -/
+/-! ### Ownership, as a corollary (agreed 2026-11-15) -/
 
 theorem mem_of_subset_single {xs : List Party} {r p : Party} (h : subset xs [r] = true)
     (hp : p ∈ xs) : p = r := by
