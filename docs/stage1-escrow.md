@@ -171,3 +171,44 @@ helpers included.
 - **Not yet derived from it:** the corollaries listed above (consent,
   exactness, once, no overdraft). Each is an induction over abstract runs,
   independent of the token code.
+
+## A corollary: settled at most once (proposed and proved 2026-11-15)
+
+To see what the model buys, one corollary was derived (maintainer: "Let's
+derive one corollary"). It is the property asked about earlier, generalised
+to every outcome:
+
+```lean
+def Settles (ch : Choice) : Prop :=
+  ch = .TransferInstruction_Accept ∨ ch = .TransferInstruction_Reject ∨
+    ch = .TransferInstruction_Withdraw
+
+theorem settle_once
+    (hs : Reachable TestToken Choice s₀)
+    (h₁ : applyCommit s₀ c₁ = .ok (s₁, tx₁)) (hc₁ : c₁.cmd = .exercise cid ch₁) (hch₁ : Settles ch₁)
+    (hf : Follows TestToken Choice s₁ s₂)
+    (h₂ : applyCommit s₂ c₂ = .ok (s₃, tx₂)) (hc₂ : c₂.cmd = .exercise cid ch₂)
+    (hch₂ : Settles ch₂) : False
+```
+
+In words: once a commit has accepted, rejected or withdrawn the offer `cid`,
+no later commit can accept, reject or withdraw it again, whatever happens in
+between. `Follows` (new, in `Ledger.lean`) is "reached by zero or more valid
+commits". Axioms: `[propext, Classical.choice, Quot.sound]`. Not pinned.
+
+**How it uses the model** (~110 lines in all):
+
+| Part | Looks at | Lines |
+|---|---|---|
+| `Step.nextId_le`, `Step.pending_new`, `Step.settled`: in the escrow spec, a settled id stays settled | the spec only | ~40 |
+| `follows_settled`: so across any commits, via `refines` | the spec only | ~15 |
+| `settle_run`: a settling commit needs a pending offer and leaves its id settled | the code (three choices) | ~30 |
+| `settle_once` | | ~15 |
+
+The commits *between* the two settlements are handled entirely in the spec:
+40 lines about nine abstract steps, with no choice bodies and no Daml. Without
+the model, that part would be an induction over arbitrary commits through
+every choice body: a fourth destructuring of the code, plus the fresh-id
+reasoning. Only the two endpoints, which are about specific choices, read the
+code. That is the pattern the model makes cheap: properties about *what can
+happen in between* are proved once, at the level of nine steps.

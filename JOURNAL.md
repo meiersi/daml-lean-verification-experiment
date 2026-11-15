@@ -626,3 +626,17 @@ decided and why.
   the strongest argument so far for lifting the commit skeleton into
   `Ledger` with a generic "created minus consumed" lemma.
 - **Awaiting review:** the escrow statement and whether to pin it.
+
+## 2026-11-15 — Corollary: `settle_once`
+
+- **Asked (maintainer).** "Let's derive one corollary."
+- **Done.** `Stage1.settle_once`: once an offer has been accepted, rejected
+  or withdrawn, no later commit settles it again. Not pinned. New:
+  `Ledger.Follows` (zero or more valid commits), `reachable_follows`,
+  `Settles`, the spec lemmas `Escrow.Step.nextId_le`/`pending_new`/`settled`,
+  `follows_settled`, `settle_run`. Axioms: the standard three.
+- **ROI evidence.** ~110 lines. The part about the commits in between is
+  ~55 lines on the spec alone, with no body analysis. Only the two endpoints
+  read the code (`settle_run`, ~30 lines). Details: docs/stage1-escrow.md,
+  "A corollary".
+- **Awaiting review:** whether to keep and pin `refines` and `settle_once`.

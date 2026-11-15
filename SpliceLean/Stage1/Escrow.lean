@@ -711,4 +711,128 @@ theorem refines {s s' : State} {c : Commit TestToken Choice} {tx : Action}
     Escrow.Step (abstraction s) c.requester (abstraction s') :=
   (step_escrow (reachable_wf hs) (reachable_ens hs) hc).2
 
+
+/-! ### Corollary: a transfer is settled at most once
+
+Derived from `refines`. The argument across the commits between the two
+settlements uses only the escrow spec (`Escrow.Step.settled`): whatever
+those commits are, a settled id never becomes pending again. Only the two
+settling commits themselves are looked at in the code. -/
+
+namespace Escrow
+
+theorem Step.nextId_le {A A' : State} {p : Party} (h : Step A p A') : A.nextId ≤ A'.nextId := by
+  cases h with
+  | instruct _ _ _ hfresh hn => exact Nat.le_of_lt (Nat.lt_of_le_of_lt hfresh hn)
+  | mintOffer _ _ _ _ hfresh hn => exact Nat.le_of_lt (Nat.lt_of_le_of_lt hfresh hn)
+  | stutter _ _ hn | accept _ _ _ _ hn | reject _ _ _ _ hn | withdraw _ _ _ _ hn
+  | mint _ _ _ _ hn | burn _ _ _ _ _ hn | burnOffer _ _ _ _ _ hn => exact hn
+
+/-- A step makes pending only what was pending, or a fresh id. -/
+theorem Step.pending_new {A A' : State} {p : Party} (h : Step A p A') {c : ContractId}
+    {t : Transfer} (hp : A'.pending c = some t) : A.pending c = some t ∨ A.nextId ≤ c := by
+  cases h with
+  | instruct cid _ _ hfresh =>
+    simp only [put] at hp; split at hp
+    · rename_i hc; subst hc; exact Or.inr hfresh
+    · exact Or.inl hp
+  | mintOffer cid _ _ _ hfresh =>
+    simp only [put] at hp; split at hp
+    · rename_i hc; subst hc; exact Or.inr hfresh
+    · exact Or.inl hp
+  | accept cid | reject cid | withdraw cid | burnOffer cid =>
+    simp only [drop] at hp; split at hp
+    · cases hp
+    · exact Or.inl hp
+  | stutter | mint | burn => exact Or.inl hp
+
+/-- **A settled id stays settled.** An id below the fresh-id counter that is
+not pending is not pending after any step. -/
+theorem Step.settled {A A' : State} {p : Party} (h : Step A p A') {c : ContractId}
+    (hp : A.pending c = none) (hc : c < A.nextId) :
+    A'.pending c = none ∧ c < A'.nextId := by
+  refine ⟨?_, Nat.lt_of_lt_of_le hc h.nextId_le⟩
+  cases hp' : A'.pending c with
+  | none => rfl
+  | some t =>
+    rcases h.pending_new hp' with h' | h'
+    · rw [hp] at h'; cases h'
+    · exact absurd hc (Nat.not_lt_of_le h')
+
+end Escrow
+
+/-- The choices that settle a transfer instruction: accept, reject, withdraw.
+Model: the three outcomes of a pending transfer -/
+def Settles (ch : Choice) : Prop :=
+  ch = .TransferInstruction_Accept ∨ ch = .TransferInstruction_Reject ∨
+    ch = .TransferInstruction_Withdraw
+
+theorem reachable_follows {s s' : State} (hs : Reachable TestToken Choice s)
+    (hf : Follows TestToken Choice s s') : Reachable TestToken Choice s' := by
+  induction hf with
+  | refl => exact hs
+  | step c h _ ih => exact ih (Reachable.step c hs h)
+
+/-- Across any commits, a settled id stays settled. -/
+theorem follows_settled {s s' : State} (hs : Reachable TestToken Choice s)
+    (hf : Follows TestToken Choice s s') {cid : ContractId}
+    (hp : (abstraction s).pending cid = none) (hc : cid < s.nextId) :
+    (abstraction s').pending cid = none := by
+  induction hf with
+  | refl => exact hp
+  | step c h₁ _ ih =>
+    have := (refines hs h₁).settled hp hc
+    exact ih (Reachable.step c hs h₁) this.1 this.2
+
+/-- A settling commit settles an offer that was pending, and afterwards its id
+is settled. -/
+theorem settle_run {s s' : State} {c : Commit TestToken Choice} {tx : Action} (hwf : s.WF)
+    (hc : applyCommit s c = .ok (s', tx)) {cid : ContractId} {ch : Choice}
+    (hcmd : c.cmd = .exercise cid ch) (hch : Settles ch) :
+    (∃ t, (abstraction s).pending cid = some t) ∧
+      (abstraction s').pending cid = none ∧ cid < s'.nextId := by
+  obtain ⟨r, now, cmd⟩ := c
+  simp only at hcmd; subst hcmd
+  simp only [applyCommit] at hc
+  obtain ⟨t, as, hl, hb, -⟩ := exec1_exercise_run hc
+  cases t with
+  | tokenTransferOffer o =>
+    have hlt : cid < s.nextId := by simpa using hwf.2 _ (State.mem_of_lookup hl)
+    rcases hch with rfl | rfl | rfl
+    all_goals
+      simp only [Choices.body, Choice.body, Choices.consuming, Choice.consuming, ite_true,
+        TokenTransferOffer.transferInstruction_accept,
+        TokenTransferOffer.transferInstruction_reject,
+        TokenTransferOffer.transferInstruction_withdraw] at hb
+      obtain ⟨_, s₁, _, _, hr', hp, -⟩ := Update.bind_ok hb
+      obtain ⟨-, rfl, -⟩ := Update.pure_ok hp
+      obtain ⟨_, s₁', _, _, hcr, hp', -⟩ := Update.bind_ok hr'
+      obtain ⟨-, rfl, -⟩ := Update.pure_ok hp'
+      obtain ⟨rfl, -⟩ := Update.create_ok hcr
+      refine ⟨⟨o.transfer, by simp [abstraction, hl, transferOf?]⟩, ?_,
+        Nat.lt_succ_of_lt hlt⟩
+      rw [pending_add (State.wf_remove hwf cid), pending_remove]
+      have : cid ≠ (s.remove cid).nextId := Nat.ne_of_lt hlt
+      simp [this]
+  | _ =>
+    rcases hch with rfl | rfl | rfl <;> simp [Choices.body, Choice.body] at hb
+
+/-- **Settled at most once (corollary of `refines`).** Once a commit has
+settled the offer `cid` (accepted, rejected or withdrawn it), no later commit
+settles `cid` again, whatever happens in between. In particular, an offer
+cannot be accepted twice. -/
+theorem settle_once {s₀ s₁ s₂ s₃ : State} {c₁ c₂ : Commit TestToken Choice} {tx₁ tx₂ : Action}
+    {cid : ContractId} {ch₁ ch₂ : Choice}
+    (hs : Reachable TestToken Choice s₀)
+    (h₁ : applyCommit s₀ c₁ = .ok (s₁, tx₁)) (hc₁ : c₁.cmd = .exercise cid ch₁) (hch₁ : Settles ch₁)
+    (hf : Follows TestToken Choice s₁ s₂)
+    (h₂ : applyCommit s₂ c₂ = .ok (s₃, tx₂)) (hc₂ : c₂.cmd = .exercise cid ch₂)
+    (hch₂ : Settles ch₂) : False := by
+  have hs₁ := Reachable.step c₁ hs h₁
+  obtain ⟨-, hp₁, hlt₁⟩ := settle_run (reachable_wf hs) h₁ hc₁ hch₁
+  have hp₂ := follows_settled hs₁ hf hp₁ hlt₁
+  have hs₂ := reachable_follows hs₁ hf
+  obtain ⟨⟨t, ht⟩, -⟩ := settle_run (reachable_wf hs₂) h₂ hc₂ hch₂
+  rw [hp₂] at ht; cases ht
+
 end Stage1

@@ -289,6 +289,14 @@ inductive Reachable (T Ch : Type) [Template T] [Choices T Ch] : State T → Prop
   | step {s s' : State T} {tx : Action T Ch} (c : Commit T Ch) :
       Reachable T Ch s → applyCommit s c = .ok (s', tx) → Reachable T Ch s'
 
+/-- `s'` is reached from `s` by zero or more valid commits, by any
+requesters.
+Spec: cf-docs/docs-main/overview/reference/ledger-model-detailed.mdx:L853-L866 -/
+inductive Follows (T Ch : Type) [Template T] [Choices T Ch] : State T → State T → Prop where
+  | refl (s : State T) : Follows T Ch s s
+  | step {s s' s'' : State T} {tx : Action T Ch} (c : Commit T Ch) :
+      applyCommit s c = .ok (s', tx) → Follows T Ch s' s'' → Follows T Ch s s''
+
 /-- A run: the commits applied so far from the empty ledger, each with the
 transaction it produced, oldest first, and the state they reach. Reachability
 with its history.
