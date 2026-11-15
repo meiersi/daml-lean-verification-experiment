@@ -122,15 +122,31 @@ instance : Template TestToken where
   observers := TestToken.observers
   ensure := TestToken.ensure
 
+-- Utils (T)
+
+/-- V1 view of the transfer as a holding.
+Daml: splice/token-standard/examples/splice-test-token-v1/daml/Splice/Testing/Tokens/TestTokenV1.daml:L297-L307 -/
+def transferHoldingView (transfer : Transfer) : HoldingView where
+  owner := transfer.sender
+  amount := transfer.amount
+  instrumentId := transfer.instrumentId
+  lock := some {
+    holders := [transfer.sender, transfer.instrumentId.admin]
+    expiresAt := some transfer.executeBefore
+    expiresAfter := none
+    context := some ("transfer to " ++ showParty transfer.receiver) }
+
 -- Choices
 
 /-- The choices of the three templates, other than `Archive`, with their
 arguments (without `extraArgs`, stripped in the Stage 1 Daml). Mirrored so far:
-`TransferFactory_PublicFetch`.
+`TransferFactory_PublicFetch`, `TransferInstruction_Withdraw`.
 Daml: splice/token-standard/splice-api-token-transfer-instruction-v1/daml/Splice/Api/Token/TransferInstructionV1.daml:L200-L212 -/
 inductive Choice where
   /-- TI:200 -/
   | TransferFactory_PublicFetch (expectedAdmin : Party) (actor : Party)
+  /-- TI:149 -/
+  | TransferInstruction_Withdraw
   deriving DecidableEq, Repr
 
 /-- The commands, actions and states of Stage 1.
@@ -149,22 +165,49 @@ structure TransferFactoryView where
   admin : Party
   deriving DecidableEq, Repr
 
+/-- The output of a transfer instruction step. `ContractId TransferInstruction`
+is closed to its one implementation, `TokenTransferOffer`.
+Daml: splice/token-standard/splice-api-token-transfer-instruction-v1/daml/Splice/Api/Token/TransferInstructionV1.daml:L58-L74 -/
+inductive TransferInstructionResult_Output where
+  | TransferInstructionResult_Pending (transferInstructionCid : ContractId)
+  | TransferInstructionResult_Completed (receiverHoldingCids : List HoldingCid)
+  | TransferInstructionResult_Failed
+  deriving DecidableEq, Repr
+
+/-- Without `meta`.
+Daml: splice/token-standard/splice-api-token-transfer-instruction-v1/daml/Splice/Api/Token/TransferInstructionV1.daml:L46-L55 -/
+structure TransferInstructionResult where
+  output : TransferInstructionResult_Output
+  senderChangeCids : List HoldingCid
+  deriving DecidableEq, Repr
+
 /-- `TransferFactory_PublicFetch` on `TokenRules`: return the view.
 Daml: splice/token-standard/examples/splice-test-token-v1/daml/Splice/Testing/Tokens/TestTokenV1.daml:L160-L162 -/
 def TokenRules.transferFactory_publicFetch (rules : TokenRules) : Update TransferFactoryView :=
   pure { admin := rules.admin }
+
+/-- `TransferInstruction_Withdraw` on `TokenTransferOffer`: return the offered
+amount to the sender, unlocked.
+Daml: splice/token-standard/examples/splice-test-token-v1/daml/Splice/Testing/Tokens/TestTokenV1.daml:L64-L70 -/
+def TokenTransferOffer.transferInstruction_withdraw (offer : TokenTransferOffer) :
+    Update TransferInstructionResult := do
+  let tokenCid ← Ledger.Update.create (Ch := Choice)
+    (.token { holding := { transferHoldingView offer.transfer with lock := none } })
+  pure { output := .TransferInstructionResult_Failed, senderChangeCids := [.TokenCid tokenCid] }
 
 /-- The controllers of each choice (TI's `controller` clauses), on the template
 that has it; none (so the exercise fails) on any other template.
 Daml: splice/token-standard/splice-api-token-transfer-instruction-v1/daml/Splice/Api/Token/TransferInstructionV1.daml:L211 -/
 def Choice.controllers : TestToken → Choice → List Party
   | .tokenRules _, .TransferFactory_PublicFetch _ actor => [actor]  -- TI:211
+  | .tokenTransferOffer o, .TransferInstruction_Withdraw => [o.transfer.sender]  -- TI:154
   | _, _ => []
 
 /-- Whether each choice is consuming (TI's choice declarations).
 Daml: splice/token-standard/splice-api-token-transfer-instruction-v1/daml/Splice/Api/Token/TransferInstructionV1.daml:L200 -/
 def Choice.consuming : Choice → Bool
   | .TransferFactory_PublicFetch .. => false  -- TI:200, nonconsuming
+  | .TransferInstruction_Withdraw => true     -- TI:149
 
 /-- The body of each choice, on the template that has it; on any other
 template the exercise fails, as a wrongly typed exercise does in Daml.
@@ -174,25 +217,14 @@ def Choice.body (_self : ContractId) : TestToken → Choice → Update Unit
   | .tokenRules r, .TransferFactory_PublicFetch .. => do
     let _ ← r.transferFactory_publicFetch
     pure ()
+  | .tokenTransferOffer o, .TransferInstruction_Withdraw => do
+    let _ ← o.transferInstruction_withdraw
+    pure ()
   | _, _ => Ledger.Update.fail "wrongly typed contract"
 
 instance : Choices TestToken Choice where
   controllers := Choice.controllers
   consuming := Choice.consuming
   body := Choice.body
-
--- Utils (T)
-
-/-- V1 view of the transfer as a holding.
-Daml: splice/token-standard/examples/splice-test-token-v1/daml/Splice/Testing/Tokens/TestTokenV1.daml:L297-L307 -/
-def transferHoldingView (transfer : Transfer) : HoldingView where
-  owner := transfer.sender
-  amount := transfer.amount
-  instrumentId := transfer.instrumentId
-  lock := some {
-    holders := [transfer.sender, transfer.instrumentId.admin]
-    expiresAt := some transfer.executeBefore
-    expiresAfter := none
-    context := some ("transfer to " ++ showParty transfer.receiver) }
 
 end Stage1

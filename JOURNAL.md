@@ -266,3 +266,20 @@ decided and why.
   `scripts/pins-regen.py` prints what the pinned commands print now. It only
   shows; it never writes the pins.
 - **Hard.** Nothing. The proof is one `simp` on the body.
+
+## 2026-11-15 — Stage 1, choice 2: `TransferInstruction_Withdraw`
+
+- **Done.** The result types (`TransferInstructionResult` and its output),
+  the body `TokenTransferOffer.transferInstruction_withdraw`, the controllers
+  (the sender) and consumption, and the agreed `balanceDelta` clause, written
+  as the returned token's amount minus the offer's. The proof uses new
+  structural lemmas: `Update.bind_ok`, `pure_ok`, `create_ok`, `fetch_ok` and
+  `archive_ok` turn a successful run into equations, so a body proof reads
+  like the body. Tests use an offer the admin can create alone, as sender
+  and instrument admin.
+- **Hard.** Unfolding `bind` and `create` with `simp` gave nested
+  `match`/`if` terms that `split` handled badly. The `_ok` lemmas replace
+  that.
+- **Tooling.** `scripts/pins-regen.py --write` updates the pins' expected
+  output. It is only for agreed changes; this one is the agreed Withdraw
+  clause.

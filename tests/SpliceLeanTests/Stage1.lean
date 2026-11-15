@@ -105,4 +105,27 @@ def createRules : Commit TestToken Choice := ⟨admin, 0, .create rules⟩
 #guard errorOf (run [adminMint 1000, ⟨admin, 0, .exercise 0 (.TransferFactory_PublicFetch admin admin) [admin]⟩])
   == some "actors are not the controllers"
 
+/-! ## `TransferInstruction_Withdraw` -/
+
+/-- An offer from the admin to bob, which the admin alone can create (it is
+both sender and instrument admin). -/
+def adminOffer (amount : Daml.Decimal) : TestToken :=
+  .tokenTransferOffer ⟨⟨admin, bob, amount, instrId, 0, 100, []⟩⟩
+def createAdminOffer : Commit TestToken Choice := ⟨admin, 0, .create (adminOffer 10)⟩
+
+-- The offer counts in the admin's balance, as a locked holding.
+#guard match run [createAdminOffer] with
+  | .ok s => balance admin instrId s == 10 && balance bob instrId s == 0
+  | .error _ => false
+-- The sender withdraws: the offer becomes an unlocked token of the sender's.
+#guard match run [createAdminOffer, ⟨admin, 0, .exercise 0 .TransferInstruction_Withdraw [admin]⟩] with
+  | .ok s => s.lookup 0 == none && s.lookup 1 == some (tokenOf admin 10)
+  | .error _ => false
+#guard checkDelta [createAdminOffer] ⟨admin, 0, .exercise 0 .TransferInstruction_Withdraw [admin]⟩ [admin, bob]
+-- Only the sender can withdraw.
+#guard errorOf (run [createAdminOffer, ⟨bob, 0, .exercise 0 .TransferInstruction_Withdraw [bob]⟩])
+  == some "actors are not the controllers"
+#guard errorOf (run [createAdminOffer, ⟨bob, 0, .exercise 0 .TransferInstruction_Withdraw [admin]⟩])
+  == some "missing authorization (exercise)"
+
 end Stage1.Tests
