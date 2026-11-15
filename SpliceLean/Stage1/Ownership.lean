@@ -1,18 +1,26 @@
 import SpliceLean.Stage1.TestTokenV1
 
 /-!
-# Stage 1: the ownership property (PROPOSED, awaiting review)
+# Stage 1: balance changes, and ownership (PROPOSED, awaiting review)
 
 *An owner's holdings change only with that owner's consent, given directly or
 through a contract they signed* (EXPERIMENT.md). Prose and rationale:
 `docs/stage1-ownership.md`.
 
-The statement constrains every state transition: an ACS before, a valid
-commit with its transaction, and the ACS after. If the owner `p` is not the
-commit's requester, then `p` consented only through the transfer offers `p`
-signed, and the transition does only what those offers say. Some offers of
-`p` are consumed. Each of them either returns its amount, unlocked, to `p`,
-or pays it to its receiver. Nothing else about `p`'s holdings changes.
+The statement characterises, for every command, how it changes every party's
+**balance** in every instrument: the total amount of the party's holdings,
+locked or not (a transfer offer is a holding of its sender). The change is
+given exactly, by `balanceDelta`, which is defined by cases on the command
+and, for exercises, on the choice. Ownership and supply can be read off it:
+
+* *ownership*: `balanceDelta` is non-zero for a party other than the
+  requester only where that party signed the contract that moves it (once
+  `Accept` is mirrored: the sender of an accepted offer);
+* *supply*: summed over all parties, `balanceDelta` is non-zero only for
+  creates and archives of holdings (minting and burning).
+
+`balanceDelta` grows by one clause per mirrored choice; each clause is part of
+the reviewed statement (`docs/stage1-ownership.md` lists the planned ones).
 -/
 
 namespace Stage1
@@ -27,58 +35,46 @@ def holdingView? : TestToken → Option HoldingView
   | .tokenTransferOffer o => some (transferHoldingView o.transfer)  -- T:48-49
   | .tokenRules _ => none
 
-/-- The holdings of `p` in the ACS, as views (a multiset: order is
-irrelevant, and the statement compares them up to permutation).
-Model: "holding" as in the `Holding` interface, owned by its view's owner -/
-def holdingsOf (p : Party) (s : State) : List HoldingView :=
-  s.active.filterMap fun (_, c) => (holdingView? c).filter (·.owner == p)
+/-- The amount of instrument `i` that contract `t` holds for `q`: its
+holding view's amount if it is a holding owned by `q` for `i`, else zero.
+Model: a contract's contribution to a balance -/
+def amountOf (q : Party) (i : InstrumentId) (t : TestToken) : Decimal :=
+  match holdingView? t with
+  | some h => if h.owner = q ∧ h.instrumentId = i then h.amount else 0
+  | none => 0
 
-/-- Every node of a transaction, in execution order.
-Spec: cf-docs/docs-main/overview/reference/ledger-model-detailed.mdx:L417-L418 -/
-def nodes : List Action → List Action
-  | [] => []
-  | a :: as =>
-    a :: ((match a with
-      | .exercise _ _ _ _ _ cs => nodes cs
-      | _ => []) ++ nodes as)
+/-- `q`'s balance of instrument `i` in the ACS: the total amount of `q`'s
+holdings for `i`, locked or not.
+Model: balance, as wallets compute it over the `Holding` interface -/
+def balance (q : Party) (i : InstrumentId) (s : State) : Decimal :=
+  (s.active.map fun (_, t) => amountOf q i t).sum
 
-/-- The holdings the transaction creates as `Token`s, as views.
-Spec: cf-docs/docs-main/overview/reference/ledger-model-detailed.mdx:L61 -/
-def createdTokens (tx : Action) : List HoldingView :=
-  (nodes [tx]).filterMap fun
-    | .create _ (.token t) => some t.holding
-    | _ => none
+/-- How a successful command changes `q`'s balance of `i`, from the ACS `s` it
+runs in: by cases on the command and the choice.
 
-/-- A holding of `owner` for the transfer's instrument and amount, unlocked:
-what an offer pays out (to the receiver) or returns (to the sender).
-Daml: splice/token-standard/examples/splice-test-token-v1/daml/Splice/Testing/Tokens/TestTokenV1.daml:L83-L87 -/
-def settledHolding (transfer : Transfer) (owner : Party) : HoldingView where
-  owner := owner
-  instrumentId := transfer.instrumentId
-  amount := transfer.amount
-  lock := none
+* create: plus the created holding's amount;
+* archive: minus the archived holding's amount;
+* fetch: nothing;
+* exercise: per choice, one clause each (none mirrored yet).
 
-/-- **Ownership (Stage 1), PROPOSED.** In a reachable ACS `s`, let a valid
-commit `c`, whose requester is not `p`, produce the transaction `tx` and the
-ACS `s'`. Then there are transfers `accepted` and `rejected`, all sent by `p`,
-such that:
+Model: the reviewed balance-change characterisation (docs/stage1-ownership.md) -/
+def balanceDelta (s : State) (q : Party) (i : InstrumentId) : Cmd → Decimal
+  | .create t => amountOf q i t
+  | .archive cid _ =>
+    match s.lookup cid with
+    | some t => -amountOf q i t
+    | none => 0
+  | .fetch .. => 0
+  | .exercise _ ch _ => nomatch ch
 
-1. `p`'s holdings before, plus the `rejected` amounts returned to `p`
-   unlocked, are `p`'s holdings after, plus the offers of all those transfers
-   (which were consumed);
-2. among the tokens the transaction creates are the `accepted` amounts,
-   each paid to its receiver.
-
+/-- **Balance changes (Stage 1), PROPOSED.** A valid commit on a reachable
+ledger changes every party's balance of every instrument by exactly
+`balanceDelta`.
 Model: the ownership property of EXPERIMENT.md, awaiting review -/
-theorem ownership (p : Party) {s s' : State} {c : Commit TestToken Choice} {tx : Action}
-    (_hs : Reachable TestToken Choice s) (hc : applyCommit s c = .ok (s', tx))
-    (hp : c.requester ≠ p) :
-    ∃ accepted rejected : List Transfer,
-      (∀ t ∈ accepted ++ rejected, t.sender = p) ∧
-      (holdingsOf p s ++ rejected.map (settledHolding · p)).Perm
-        (holdingsOf p s' ++ (accepted ++ rejected).map transferHoldingView) ∧
-      ∃ others, (createdTokens tx).Perm
-        (accepted.map (fun t => settledHolding t t.receiver) ++ others) := by
+theorem balance_change (q : Party) (i : InstrumentId) {s s' : State}
+    {c : Commit TestToken Choice} {tx : Action}
+    (_hs : Reachable TestToken Choice s) (hc : applyCommit s c = .ok (s', tx)) :
+    balance q i s' = balance q i s + balanceDelta s q i c.cmd := by
   sorry -- pending property
 
 end Stage1

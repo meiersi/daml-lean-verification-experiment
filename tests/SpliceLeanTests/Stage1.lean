@@ -65,13 +65,26 @@ def adminMint (amount : Daml.Decimal) : Commit TestToken Choice :=
 #guard errorOf (run [adminMint 1000, ⟨admin, 0, .archive 0 [admin]⟩, ⟨admin, 0, .archive 0 [admin]⟩])
   == some "contract not active"
 
-/-! ## The definitions of the proposed ownership statement, on real transitions -/
+/-! ## The definitions of the proposed statement, on real transitions -/
 
--- After minting, the admin holds one token, alice none; the mint creates it.
-#guard match run [adminMint 1000], txOf [] (adminMint 1000) with
-  | .ok s, .ok tx =>
-    holdingsOf admin s == [⟨admin, instrId, 1000, none⟩] && (holdingsOf alice s).isEmpty &&
-      createdTokens tx == [⟨admin, instrId, 1000, none⟩]
+/-- Check `balance_change` on one commit, for the given parties. -/
+def checkDelta (before : List (Commit TestToken Choice)) (c : Commit TestToken Choice)
+    (qs : List Daml.Party) : Bool :=
+  match run before, run (before ++ [c]) with
+  | .ok s, .ok s' => qs.all fun q => balance q instrId s' == balance q instrId s + balanceDelta s q instrId c.cmd
   | _, _ => false
+
+-- Minting: the admin's balance goes up by 1000, alice's stays 0.
+#guard match run [adminMint 1000] with
+  | .ok s => balance admin instrId s == 1000 && balance alice instrId s == 0
+  | .error _ => false
+#guard checkDelta [] (adminMint 1000) [admin, alice]
+#guard checkDelta [adminMint 1000] (adminMint 5) [admin, alice]
+
+-- Burning: the admin archives its token.
+#guard checkDelta [adminMint 1000] ⟨admin, 0, .archive 0 [admin]⟩ [admin, alice]
+#guard match run [adminMint 1000, ⟨admin, 0, .archive 0 [admin]⟩] with
+  | .ok s => balance admin instrId s == 0
+  | .error _ => false
 
 end Stage1.Tests

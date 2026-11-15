@@ -196,3 +196,24 @@ decided and why.
   reachable states, since several root commands are the same as consecutive
   single-command commits. Not proved.
 - **Awaiting review:** the statement as revised.
+
+## 2026-11-15 — Stage 1, step 3d: balance-change characterisation (REVIEW POINT)
+
+- **Discussed.** The maintainer asked for "a party's balance of an
+  instrument does not change in a commit authorized by another party". This
+  is false: accepting an offer, in a commit by the receiver, lowers the
+  sender's balance if offers count as holdings (`test_transfer_AcceptV1`).
+  If only unlocked holdings count, rejecting raises it
+  (`test_transfer_RejectV1`). The sender consented by signing the offer.
+- **Decided (maintainer).** Match on the choice and give exact equalities: a
+  "supply change characterisation" of the choices.
+- **Done.** `Stage1.balance_change`: every successful commit changes every
+  party's balance of every instrument by `balanceDelta`, defined by cases on
+  the command and the choice. Its definitions are `amountOf`, `balance` and
+  `balanceDelta`, with the ledger-level clauses now. The multiset statement
+  and its helpers are gone. `docs/stage1-ownership.md` lists the planned
+  clause for every choice, and the ownership and supply corollaries.
+- **Decided (proposed).** Each choice clause is written as "created holdings
+  minus consumed holdings", so it reads like the choice body.
+- **Awaiting review:** `balance_change`, `balanceDelta` and the planned
+  choice clauses.
