@@ -30,6 +30,14 @@ def requireMatchExpected {α : Type} [DecidableEq α] (desc : Text) (actual expe
   if actual = expected then pure ()
   else Ledger.Update.fail ("'" ++ desc ++ "' is not equal to 'expected value'.")
 
+/-- U's `require' (desc1, v1) (descFailure, predicate) (desc2, v2)`, with the
+predicate already applied. The message is the first line of U's; the shown
+values are omitted (DEVIATIONS.md, D11).
+Daml: splice/token-standard/splice-token-standard-utils/daml/Splice/TokenStandard/Utils/Internal/Choices.daml:L73-L79 -/
+def require' (desc1 descFailure desc2 : Text) (holds : Bool) : Ledger.Update T Ch Unit :=
+  if holds then pure ()
+  else Ledger.Update.fail ("'" ++ desc1 ++ "' " ++ descFailure ++ " '" ++ desc2 ++ "'.")
+
 /-- `assertDeadlineExceeded`: fail unless the ledger time is at or after the
 deadline.
 Daml: daml/sdk/compiler/damlc/daml-stdlib-src/DA/Assert.daml:L78-L86 -/
@@ -54,6 +62,13 @@ variable {T Ch : Type} {e : Env} {s s' : Ledger.State T} {as : List (Ledger.Acti
 theorem require_ok {msg : Text} {b : Bool} {u : Unit}
     (h : require msg b e s = .ok (u, s', as)) : b = true ∧ s' = s := by
   unfold require at h
+  split at h
+  · rename_i hb; exact ⟨hb, (Update.pure_ok h).2.1⟩
+  · simp at h
+
+theorem require'_ok {d1 df d2 : Text} {b : Bool} {u : Unit}
+    (h : require' d1 df d2 b e s = .ok (u, s', as)) : b = true ∧ s' = s := by
+  unfold require' at h
   split at h
   · rename_i hb; exact ⟨hb, (Update.pure_ok h).2.1⟩
   · simp at h
@@ -92,6 +107,10 @@ variable {T Ch : Type} [Template T]
 
 theorem lawful_require (msg : Text) (b : Bool) : (require msg b : Ledger.Update T Ch Unit).Lawful := by
   unfold require; lawful
+
+theorem lawful_require' (d1 df d2 : Text) (b : Bool) :
+    (require' d1 df d2 b : Ledger.Update T Ch Unit).Lawful := by
+  unfold require'; lawful
 
 theorem lawful_requireMatchExpected {α : Type} [DecidableEq α] (desc : Text) (a b : α) :
     (requireMatchExpected desc a b : Ledger.Update T Ch Unit).Lawful := by

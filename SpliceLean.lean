@@ -11,6 +11,8 @@ import SpliceLean.Stage1.Ownership
 import SpliceLean.Stage1.Supply
 import SpliceLean.Stage1.Consent
 import SpliceLean.Stage1.Escrow
+import SpliceLean.Stage2.TestTokenV2
+import SpliceLean.Stage2.Lawful
 
 /-!
 # SpliceLean

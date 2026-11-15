@@ -786,3 +786,17 @@ decided and why.
     now expects the deadline error (B1). 21 scripts pass.
 - **Note.** The bug tests run against the stripped module. A report upstream
   needs a reproduction against the original packages.
+
+## 2026-11-15 — Stage 2: the Lean mirror and its tests
+
+- **Done.** `SpliceLean/Stage2/TestTokenV2.lean`: the reviewed module
+  (`a4e2d73`) mirrored whole: types, the three templates, the seven choices,
+  the helpers; `forA` loops as recursion; `debitHoldings`'s function argument
+  as `InputCheck`. `Stage2/Lawful.lean`: every body lawful, by the tactic
+  (~90 lines). `Daml/Helpers.lean`: `require'` (first line of U's message,
+  D11). `tests/SpliceLeanTests/Stage2.lean`: 18 `#guard`s, among them the
+  happy path (mint by offer, instruct, accept), reject, withdraw, a transfer
+  to oneself, negatives, and the three fixes (B1-B3).
+- **Groundwork paid off.** With `LedgerEffect`, Stage 2 needed no new
+  ledger-level lemmas: lawfulness was one tactic call per helper.
+- **Next:** step 3, the V2 escrow spec and abstraction (review point).
