@@ -763,3 +763,26 @@ decided and why.
      stub party).
 - **Awaiting review:** the module, the authorization replacement as
   written, the ported tests, and the findings.
+
+## 2026-11-15 — Three upstream bugs fixed in the Stage 2 module
+
+- **Decided (maintainer).**
+  - "the missing check on executeBefore is a mistake; fix it, and start a
+    separate doc to note these bugs to report back to the Splice
+    maintainers."
+  - "The second finding is also an implementation bug: after expiry the
+    locked token should not be touched. Accept is disallowed, but reject
+    and withdraw should work and leave the token alone."
+  - "mint offers should be rejected. there the offer code should avoid
+    creating a holding and thus not trigger the ensures clause."
+- **Answered.** Yes, a token with an expired lock can be used: as a
+  transfer input (`fetchAndArchiveUnlockedToken`, upstream `Holding.daml`
+  L47), and wallets count it as unlocked.
+- **Done.**
+  - `docs/upstream-bugs.md`, with B1-B3: where, what, expected (the
+    maintainer's words), suggested fix, test.
+  - The module fixes all three (marked "FIX"). `Findings.daml` tests the
+    fixed behaviour (6 scripts). The ported `test_transfer_executeBefore`
+    now expects the deadline error (B1). 21 scripts pass.
+- **Note.** The bug tests run against the stripped module. A report upstream
+  needs a reproduction against the original packages.

@@ -308,5 +308,7 @@ test_transfer_requestedAt = test_transfer_negative_generic $ \TestEnv{..} ->
 
 test_transfer_executeBefore : Script ()
 test_transfer_executeBefore = test_transfer_negative_generic $ \TestEnv{..} ->
+  -- The original expects the offer's `ensure` to fail. With the fix of B1
+  -- (docs/upstream-bugs.md), the factory's deadline check fails first.
   pure ((transferV1 with executeBefore = now `addRelTime` microseconds (-1)),
-    checkSubmitFailure expectPreconditionFailed)
+    checkSubmitFailure $ expectErrorId "stdlib.daml.com/deadline-exceeded")

@@ -1,9 +1,14 @@
 -- | Findings about TestTokenV2's V1 transfer path, as Daml Script tests on the
--- Stage 2 module. Each test passes because the behaviour it shows exists.
--- See JOURNAL.md (Stage 2) and the stage's review document.
+-- Stage 2 module.
+--
+-- * B1, B2 and B3 are upstream bugs (docs/upstream-bugs.md). The Stage 2 module
+--   fixes them, as the maintainer decided; these tests check the fixed
+--   behaviour.
 module Splice.Testing.Tokens.TestTokenV2.Findings where
 
-import DA.Optional (isSome)
+import DA.Assert ((===))
+import DA.Foldable (forA_)
+import DA.Optional (isNone, isSome)
 import DA.Time
 
 import Daml.Script
@@ -11,33 +16,45 @@ import Daml.Script
 import Splice.Testing.Tokens.TestTokenV2
 import Splice.Testing.Tokens.TestTokenV2.TestTransferInstructionV1
 
--- | Unlike TestTokenV1, the factory does not check `executeBefore`: a transfer
--- whose deadline has already passed is instructed, and its lock has already
--- expired when it is created.
-test_finding_instructAfterExecuteBefore : Script ()
-test_finding_instructAfterExecuteBefore = do
+-- | B1, fixed: a transfer whose deadline has passed is not instructed.
+-- (Upstream, it is, and its lock has expired from the start.)
+test_fix_B1_instructAfterExecuteBefore : Script ()
+test_fix_B1_instructAfterExecuteBefore = do
   env@TestEnv{..} <- setupTest
   let late = transferV1 with
         requestedAt = now `addRelTime` days (-2)
         executeBefore = now `addRelTime` days (-1)
-  Right r <- transferV1Cmd env (actAs alice) late
-  case r.output of
-    TransferInstructionResult_Pending _ -> pure ()
-    out -> fail $ "Expected a pending instruction, got " <> show out
+  result <- transferV1Cmd env (actAs alice) late
+  checkSubmitFailure (expectErrorId "stdlib.daml.com/deadline-exceeded") result
 
--- | Once the lock has expired, the sender can spend the locked token as an
--- ordinary input. The instruction then stays active, but can no longer be
--- accepted, rejected or withdrawn: each of them archives the locked token,
--- which is gone.
-test_finding_lockSpentAfterExpiry : Script ()
-test_finding_lockSpentAfterExpiry = do
+-- | Instruct 10 from alice to bob, with a deadline one day away; then let two
+-- days pass, so that the lock has expired.
+instructAndExpire : Script (TestEnv, ContractId TokenTransferOffer, [ContractId Token])
+instructAndExpire = do
   env@TestEnv{..} <- setupTest
   let short = transferV1 with executeBefore = now `addRelTime` days 1
   Right _ <- transferV1Cmd env (actAs alice) short
   [instrCid] <- listTransferInstructions bob
-  ds <- instrDisclosures admin instrCid
+  Some offer <- queryContractId admin instrCid
   passTime (days 2)
-  -- alice spends everything she has, the expired locked token included
+  pure (env, instrCid, offer.transfer.inputHoldingCids)
+
+-- | B2, fixed: after the deadline the receiver cannot accept, even though the
+-- locked token is still there.
+test_fix_B2_noAcceptAfterExpiry : Script ()
+test_fix_B2_noAcceptAfterExpiry = do
+  (TestEnv{..}, instrCid, _) <- instructAndExpire
+  ds <- instrDisclosures admin instrCid
+  result <- trySubmit (actAs bob <> ds) $ exerciseCmd instrCid TransferInstruction_Accept
+  checkSubmitFailure (expectErrorId "stdlib.daml.com/deadline-exceeded") result
+
+-- | B2, fixed: after the deadline the sender can spend the locked token (its
+-- lock has expired), and the instruction can still be rejected; the token is
+-- left alone. (Upstream, the instruction is then stuck: accept, reject and
+-- withdraw all try to archive the spent token.)
+test_fix_B2_rejectAfterLockSpent : Script ()
+test_fix_B2_rejectAfterLockSpent = do
+  (env@TestEnv{..}, instrCid, _) <- instructAndExpire
   later <- getTime
   inputs <- listHoldingCids alice instrId
   Right _ <- transferV1Cmd env (actAs alice) transferV1 with
@@ -47,26 +64,38 @@ test_finding_lockSpentAfterExpiry = do
     requestedAt = later
     executeBefore = later `addRelTime` days 7
   checkUnlockedBalance alice instrId 1000.0
-  -- the instruction is still there, and nobody can settle it
+  _ <- submit bob $ exerciseCmd instrCid TransferInstruction_Reject
   offer <- queryContractId admin instrCid
-  assert (isSome offer)
-  submitMustFail (actAs bob <> ds) $ exerciseCmd instrCid TransferInstruction_Accept
-  submitMustFail (actAs bob <> ds) $ exerciseCmd instrCid TransferInstruction_Reject
-  submitMustFail (actAs alice <> ds) $ exerciseCmd instrCid TransferInstruction_Withdraw
+  assert (isNone offer)
+  checkUnlockedBalance alice instrId 1000.0
 
--- | A mint offer can be accepted, but not rejected: returning the amount to
--- the sender would create a token for the mint account, which `Token`'s
--- `ensure` forbids. (Its V1 withdraw controller is the stub party, so it
--- cannot be withdrawn either.)
-test_finding_mintOfferCannotBeRejected : Script ()
-test_finding_mintOfferCannotBeRejected = do
+-- | B2, fixed: after the deadline the sender can withdraw; the token with the
+-- expired lock stays, and counts as unlocked.
+test_fix_B2_withdrawAfterExpiry : Script ()
+test_fix_B2_withdrawAfterExpiry = do
+  (TestEnv{..}, instrCid, lockedCids) <- instructAndExpire
+  _ <- submit alice $ exerciseCmd instrCid TransferInstruction_Withdraw
+  forA_ lockedCids $ \cid -> do
+    t <- queryContractId alice cid
+    assert (isSome t)
+  checkUnlockedBalance alice instrId 1000.0
+
+-- | B3, fixed: a mint offer can be rejected; nothing is returned to the mint
+-- account. (Upstream, the reject tries to create a token for the mint
+-- account, and `Token`'s `ensure` fails.)
+test_fix_B3_mintOfferRejected : Script ()
+test_fix_B3_mintOfferRejected = do
   TestEnv{..} <- setupTest
   offerCid <- submit admin $ exerciseCmd rulesCid TokenRules_OfferMint with
     receiver = basicAccount bob
     amount = 5.0
     instrumentId = instrId
     offeredAt = now
-  result <- trySubmit bob $ exerciseCmd offerCid TransferInstruction_Reject
-  checkSubmitFailure
-    (expectPreconditionFailed <> expectMessageContains "Template precondition violated: Token")
-    result
+  tokensBefore <- query @Token admin
+  r <- submit bob $ exerciseCmd offerCid TransferInstruction_Reject
+  r.senderChangeCids === []
+  offer <- queryContractId admin offerCid
+  assert (isNone offer)
+  tokensAfter <- query @Token admin
+  length tokensAfter === length tokensBefore
+  checkUnlockedBalance bob instrId 0.0

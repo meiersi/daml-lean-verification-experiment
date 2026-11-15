@@ -57,13 +57,23 @@
 --   and the adapter's body (UT); the V2 body they call is inlined.
 -- * Results that only wallets read (views, `originalInstructionCid`,
 --   `availableActions`, the transaction-history metadata).
+--
+-- Two upstream bugs are **fixed** here, as the maintainer decided
+-- (2026-11-15; docs/upstream-bugs.md, B1 and B2). Each fix is marked "FIX".
+-- * B1: instructing a transfer checks `executeBefore`.
+-- * B2: once `executeBefore` has passed, the locked token is the sender's
+--   again (its lock has expired, so it counts as unlocked and can be spent).
+--   Accepting is then refused; rejecting and withdrawing archive the
+--   instruction and leave the token alone.
+-- * B3: rejecting a mint offer returns nothing to the mint account: no
+--   holding is created (one would violate `Token`'s `ensure`).
 module Splice.Testing.Tokens.TestTokenV2 where
 
-import DA.Assert (assertDeadlineExceeded)
+import DA.Assert (assertDeadlineExceeded, assertWithinDeadline)
 import DA.Foldable (forA_)
-import DA.Optional (fromOptional, fromSomeNote, isSome)
+import DA.Optional (fromOptional, fromSomeNote, isNone, isSome)
 import DA.Text qualified as T
-import DA.Time (RelTime, addRelTime, days)
+import DA.Time (RelTime, addRelTime, days, isLedgerTimeGE)
 
 
 -- Types (inlined from H2, TI1 and TI2)
@@ -178,6 +188,8 @@ template TokenTransferOffer with
     choice TransferInstruction_Accept : TransferInstructionResult
       controller accountOwnerForV1 transfer.receiver
       do
+        -- FIX (B2): no accepting once the lock has expired
+        assertWithinDeadline "transfer.executeBefore" transfer.executeBefore
         senderChangeCids <- debitHoldings fetchAndArchiveLockedToken this
         tokenCid <- create Token with
           holding = (senderHoldingFromTransfer transfer) with
@@ -191,7 +203,7 @@ template TokenTransferOffer with
     choice TransferInstruction_Reject : TransferInstructionResult
       controller accountOwnerForV1 transfer.receiver
       do
-        senderChangeCids <- unlockTokenTransferOffer this
+        senderChangeCids <- unlockUnlessExpired this
         pure TransferInstructionResult with
           output = TransferInstructionResult_Failed
           senderChangeCids
@@ -200,7 +212,7 @@ template TokenTransferOffer with
     choice TransferInstruction_Withdraw : TransferInstructionResult
       controller accountOwnerForV1 transfer.sender
       do
-        senderChangeCids <- unlockTokenTransferOffer this
+        senderChangeCids <- unlockUnlessExpired this
         pure TransferInstructionResult with
           output = TransferInstructionResult_Failed
           senderChangeCids
@@ -275,6 +287,8 @@ transferFactory_transfer : Party -> Transfer -> Update TransferInstructionResult
 transferFactory_transfer admin transfer = do
   require' ("transfer.instrumentId.admin", transfer.instrumentId.admin) isEqualR ("transferFactory.admin", admin)
   assertDeadlineExceeded "transfer.requestedAt" transfer.requestedAt
+  -- FIX (B1): the deadline is checked when the transfer is instructed
+  assertWithinDeadline "transfer.executeBefore" transfer.executeBefore
   let offer = TokenTransferOffer with mintAmount = 0.0; transfer
   senderChangeCids <- debitHoldings fetchAndArchiveUnlockedToken offer
   lockedCids <- createLockedInputs transfer
@@ -337,9 +351,19 @@ unlockTokenTransferOffer : TokenTransferOffer -> Update [ContractId Token]
 unlockTokenTransferOffer offer = do
   let transfer = offer.transfer
   _ <- sumAndArchiveHoldings fetchAndArchiveLockedToken transfer
-  tokenCid <- create Token with
-    holding = senderHoldingFromTransfer transfer
-  pure [tokenCid]
+  -- FIX (B3): a special account (the mint account) gets no holding back
+  if isNone transfer.sender.owner then pure [] else do
+    tokenCid <- create Token with
+      holding = senderHoldingFromTransfer transfer
+    pure [tokenCid]
+
+-- | FIX (B2): before `executeBefore`, unlock as TR does; afterwards the lock
+-- has expired, the locked token is already the sender's to spend (and may be
+-- spent), so leave it alone.
+unlockUnlessExpired : TokenTransferOffer -> Update [ContractId Token]
+unlockUnlessExpired offer = do
+  expired <- isLedgerTimeGE offer.transfer.executeBefore
+  if expired then pure [] else unlockTokenTransferOffer offer
 
 -- | TR
 senderHoldingFromTransfer : Transfer -> HoldingView

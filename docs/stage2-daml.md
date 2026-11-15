@@ -65,33 +65,35 @@ registry's choice context became an explicit disclosure of the locked token
 to the receiver. Minting in the setup uses `TokenRules_OfferMint` plus an
 accept, as the token's registry does.
 
-## Findings (each a passing test in `Findings.daml`)
+## Findings: three upstream bugs, fixed here
 
-1. **Instructing after the deadline.** The V2 factory checks `requestedAt`
-   but, unlike TestTokenV1, not `executeBefore`. A transfer whose deadline
-   has already passed is instructed, and its lock has expired from the
-   start.
-2. **Spending an expired lock leaves the offer stuck.** Once `executeBefore`
-   has passed, the sender can spend the locked token as an ordinary input,
-   because `fetchAndArchiveUnlockedToken` accepts expired locks. The offer
-   stays active, but accept, reject and withdraw now all fail: each of them
-   archives the locked token, which is gone. The offer can never be
-   settled.
-3. **A mint offer cannot be rejected.** Rejecting returns the amount to the
-   sender, which here is the mint account. `Token`'s `ensure` forbids a token
-   in that account, so the reject fails. Withdrawing is controlled by the V1
-   stub party, so a mint offer can only be accepted.
+The maintainer classified all three findings as bugs (2026-11-15). They are
+written up for the Splice maintainers in
+[upstream-bugs.md](upstream-bugs.md). The module fixes them (marked "FIX"),
+and `Findings.daml` tests the fixed behaviour.
+
+1. **B1.** Instructing now checks `executeBefore`. The ported
+   `test_transfer_executeBefore` therefore fails with the deadline error
+   rather than the offer's `ensure`, as noted in the test.
+2. **B2.** After `executeBefore` the locked token is the sender's (its lock
+   has expired). Accepting is refused; rejecting and withdrawing archive the
+   instruction and leave the token alone. An instruction can no longer get
+   stuck.
+3. **B3.** Rejecting a mint offer creates no holding for the mint account.
+   Withdrawing a mint offer is still controlled by the V1 stub party, so
+   through V1 it can be accepted or rejected, not withdrawn.
 
 ## What this means for the escrow abstraction (preview, for step 3)
 
-- **Pending is time-dependent.** Before `executeBefore`, a pending transfer's
-  amount is locked. Afterwards the sender can take it back unilaterally, by
-  spending it, and the offer becomes unsettleable (finding 2). The Stage 1
-  escrow has no time. Here "free" probably has to count expired locks, and
-  "pending" may need an "expired" variant.
+- **Pending is time-dependent.** Before `executeBefore`, a pending
+  transfer's amount is locked. Afterwards it is the sender's again, without
+  any step: the expired lock makes the token free. Then accept is refused,
+  and reject or withdraw only remove the instruction (B2, fixed). The Stage 1
+  escrow has no time. Here "free" has to count expired locks, and a pending
+  transfer past its deadline holds nothing.
 - **Pending without escrowed funds.** A mint offer is pending with no locked
-  token behind it (`mintAmount`): in the escrow it would look like
-  `mintOffer`, with only `accept` as an outcome (finding 3).
+  token behind it (`mintAmount`). In the escrow it looks like Stage 1's
+  `mintOffer`, and accepting or rejecting it settles it (B3, fixed).
 - **The offer and its funds are separate contracts.** The abstraction has to
   pair each offer with its locked token, via `inputHoldingCids`.
 
@@ -99,5 +101,4 @@ accept, as the token's registry does.
 
 - Approve the stripped module, the replacement of the authorization model as
   written, and the ported tests.
-- Whether the three findings are as expected by the token's authors, or
-  should be reported.
+- The three fixes (B1-B3) as implemented, and `docs/upstream-bugs.md`.
