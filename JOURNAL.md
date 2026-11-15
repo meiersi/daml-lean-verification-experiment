@@ -217,3 +217,14 @@ decided and why.
   minus consumed holdings", so it reads like the choice body.
 - **Awaiting review:** `balance_change`, `balanceDelta` and the planned
   choice clauses.
+
+## 2026-11-15 — Stage 1, step 4: statement agreed and pinned
+
+- **Decided (maintainer).** `balance_change` and the planned choice clauses
+  are agreed ("looks good, proceed"). The open question about the
+  `Reachable` hypothesis got no separate answer, so the hypothesis stays as
+  proposed.
+- **Done.** Pinned in `tests/SpliceLeanTests/Pins.lean`: the statement,
+  `balanceDelta`, `balance`, `amountOf`, `holdingView?`, and the axiom pin
+  (which still shows `sorryAx`). `balanceDelta`'s pin changes with each
+  choice clause, as agreed; each change is its own commit.
