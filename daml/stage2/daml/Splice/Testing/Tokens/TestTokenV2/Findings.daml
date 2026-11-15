@@ -1,0 +1,72 @@
+-- | Findings about TestTokenV2's V1 transfer path, as Daml Script tests on the
+-- Stage 2 module. Each test passes because the behaviour it shows exists.
+-- See JOURNAL.md (Stage 2) and the stage's review document.
+module Splice.Testing.Tokens.TestTokenV2.Findings where
+
+import DA.Optional (isSome)
+import DA.Time
+
+import Daml.Script
+
+import Splice.Testing.Tokens.TestTokenV2
+import Splice.Testing.Tokens.TestTokenV2.TestTransferInstructionV1
+
+-- | Unlike TestTokenV1, the factory does not check `executeBefore`: a transfer
+-- whose deadline has already passed is instructed, and its lock has already
+-- expired when it is created.
+test_finding_instructAfterExecuteBefore : Script ()
+test_finding_instructAfterExecuteBefore = do
+  env@TestEnv{..} <- setupTest
+  let late = transferV1 with
+        requestedAt = now `addRelTime` days (-2)
+        executeBefore = now `addRelTime` days (-1)
+  Right r <- transferV1Cmd env (actAs alice) late
+  case r.output of
+    TransferInstructionResult_Pending _ -> pure ()
+    out -> fail $ "Expected a pending instruction, got " <> show out
+
+-- | Once the lock has expired, the sender can spend the locked token as an
+-- ordinary input. The instruction then stays active, but can no longer be
+-- accepted, rejected or withdrawn: each of them archives the locked token,
+-- which is gone.
+test_finding_lockSpentAfterExpiry : Script ()
+test_finding_lockSpentAfterExpiry = do
+  env@TestEnv{..} <- setupTest
+  let short = transferV1 with executeBefore = now `addRelTime` days 1
+  Right _ <- transferV1Cmd env (actAs alice) short
+  [instrCid] <- listTransferInstructions bob
+  ds <- instrDisclosures admin instrCid
+  passTime (days 2)
+  -- alice spends everything she has, the expired locked token included
+  later <- getTime
+  inputs <- listHoldingCids alice instrId
+  Right _ <- transferV1Cmd env (actAs alice) transferV1 with
+    receiver = alice
+    inputHoldingCids = inputs
+    amount = 1000.0
+    requestedAt = later
+    executeBefore = later `addRelTime` days 7
+  checkUnlockedBalance alice instrId 1000.0
+  -- the instruction is still there, and nobody can settle it
+  offer <- queryContractId admin instrCid
+  assert (isSome offer)
+  submitMustFail (actAs bob <> ds) $ exerciseCmd instrCid TransferInstruction_Accept
+  submitMustFail (actAs bob <> ds) $ exerciseCmd instrCid TransferInstruction_Reject
+  submitMustFail (actAs alice <> ds) $ exerciseCmd instrCid TransferInstruction_Withdraw
+
+-- | A mint offer can be accepted, but not rejected: returning the amount to
+-- the sender would create a token for the mint account, which `Token`'s
+-- `ensure` forbids. (Its V1 withdraw controller is the stub party, so it
+-- cannot be withdrawn either.)
+test_finding_mintOfferCannotBeRejected : Script ()
+test_finding_mintOfferCannotBeRejected = do
+  TestEnv{..} <- setupTest
+  offerCid <- submit admin $ exerciseCmd rulesCid TokenRules_OfferMint with
+    receiver = basicAccount bob
+    amount = 5.0
+    instrumentId = instrId
+    offeredAt = now
+  result <- trySubmit bob $ exerciseCmd offerCid TransferInstruction_Reject
+  checkSubmitFailure
+    (expectPreconditionFailed <> expectMessageContains "Template precondition violated: Token")
+    result

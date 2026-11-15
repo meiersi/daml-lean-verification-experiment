@@ -739,3 +739,27 @@ decided and why.
   `with_reducible`, and `intro` must not unfold `Lawful`.
 - **For Stage 2, per choice:** lawful (by the tactic), plus a content lemma
   (created and consumed). Every commit-level fact comes from the effect.
+
+## 2026-11-15 — Stage 2, step 2: the stripped-down TestTokenV2 (REVIEW POINT)
+
+- **Done.** `daml/stage2/`: `TestTokenV2.daml` (~450 lines), the V1
+  transfer path with interfaces inlined and the authorization model replaced
+  by owner-only accounts, as agreed; the token's V1 transfer tests ported
+  (14, minus the account-id test); three findings as passing tests. The gate
+  runs `dpm test` there too: 18 scripts pass. Review document:
+  `docs/stage2-daml.md`.
+- **Read along the way.** With owner-only accounts the authorization state
+  machine never stops in Init, so every active offer is Authorized and
+  `actionAuthorizers`, `availableActions` and `checkActors` are constant or
+  always pass (module header).
+- **Hard.** The receiver cannot see the sender's locked token. The original
+  registry discloses it in the choice context; the tests now disclose it
+  explicitly.
+- **Findings** (`Findings.daml`):
+  1. the factory does not check `executeBefore`;
+  2. after `executeBefore` the sender can spend the locked token, leaving
+     the offer active but unsettleable;
+  3. a mint offer cannot be rejected (and its withdraw controller is the V1
+     stub party).
+- **Awaiting review:** the module, the authorization replacement as
+  written, the ported tests, and the findings.

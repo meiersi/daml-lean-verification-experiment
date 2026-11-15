@@ -1,0 +1,452 @@
+-- | Stage 2 target: `TestTokenV2`, stripped to the V1 transfer path, with the
+-- token-standard interfaces inlined and the custom authorization model
+-- replaced. A single module, depending only on daml-stdlib.
+--
+-- Source (Splice 0.10.2, paths relative to `token-standard/`):
+--   TV2 = examples/splice-test-token-v2/daml/Splice/Testing/Tokens/TestTokenV2.daml
+--   TR  = examples/splice-test-token-v2/daml/Splice/Testing/Tokens/TestTokenV2/Transfer.daml
+--   HO  = examples/splice-test-token-v2/daml/Splice/Testing/Tokens/TestTokenV2/Holding.daml
+--   AC  = examples/splice-test-token-v2/daml/Splice/Testing/Tokens/TestTokenV2/AccountConfig.daml
+--   H2  = splice-api-token-holding-v2/daml/Splice/Api/Token/HoldingV2.daml
+--   TI1 = splice-api-token-transfer-instruction-v1/daml/Splice/Api/Token/TransferInstructionV1.daml
+--   TI2 = splice-api-token-transfer-instruction-v2/daml/Splice/Api/Token/TransferInstructionV2.daml
+--   UT  = splice-token-standard-utils/daml/Splice/TokenStandard/Utils/Internal/Transfers.daml
+--   UC  = splice-token-standard-utils/daml/Splice/TokenStandard/Utils/Internal/Conversions.daml
+--   U   = splice-token-standard-utils/daml/Splice/TokenStandard/Utils/Internal/Choices.daml
+--
+-- Scope: the V1 transfer API as `TestTokenV2` implements it on top of V2
+-- (UT, "V1 implementations based on V2"): `TransferFactory_Transfer`,
+-- `TransferFactory_PublicFetch`, and accept, reject, withdraw and update on
+-- the resulting instruction; plus `TokenRules_OfferMint`, which the token's
+-- tests use to mint. Everything else is stripped.
+--
+-- What was stripped or replaced, and why (each goes into DEVIATIONS.md once
+-- mirrored):
+--
+-- * **Authorization (agreed with the maintainer, 2026-11-15).** The generic
+--   model (AC: `AccountConfig`, `AccountProposal`, `PartyConfig`, the
+--   authorization state machines, `availableActions`) is replaced by "an
+--   account is controlled by its owner alone": accounts have no provider,
+--   and every account authorisation is the account's principal acting
+--   (`accountParties`). The five transfer-instruction transitions of AC
+--   (`transferInstructionStateMachineSpec`) are kept, as explicit code:
+--     Init -> Authorized   (TIA_Accept by the sender)   `transferFactory_transfer`
+--     Init -> Withdrawn    (never reached: an Init offer is never created)
+--     Authorized -> Accepted (TIA_Accept by the receiver) `TransferInstruction_Accept`
+--     Authorized -> Withdrawn (TIA_Withdraw by the sender) `TransferInstruction_Withdraw`
+--     Authorized -> Rejected  (TIA_Reject by the receiver) `TransferInstruction_Reject`
+--   With owner-only accounts, the state machine never stops in Init: the
+--   sender's authorisation completes Init -> Authorized at once, and also
+--   Authorized -> Accepted when sender and receiver are the same account.
+--   So every active offer is Authorized, its `actionAuthorizers` is
+--   `{TIA_Accept: [sender principal]}`, and both fields are dropped:
+--   the offer's signatories are the sender's principal and the admin, as
+--   they are in TR for such offers. `checkActors` always passes on this path
+--   (the V1 adapters pass exactly the allowed actor), so it is dropped too.
+-- * **Accounts** (H2:26) keep only `owner`; `provider` and `id` are dropped
+--   with the authorization model. `owner = None` is the mint account.
+-- * **Allocations, V2 choices, settlement, event log.** Out of scope. The
+--   event log (`logHoldingsChange`, `logTransfer`) is a nonconsuming exercise
+--   on `TokenRules` that only checks the admin: no effect on the ACS.
+-- * `Metadata`, `ExtraArgs`, choice contexts and every `meta` field. The V1
+--   transfer's account metadata (`accountFromMeta`) is therefore absent: V1
+--   parties map to basic accounts.
+-- * The interfaces. `Holding` has one implementation here, `Token`, so
+--   `ContractId Holding` is `ContractId Token`. The V1 interface choices
+--   become ordinary choices, with the interface's controller and consumption
+--   and the adapter's body (UT); the V2 body they call is inlined.
+-- * Results that only wallets read (views, `originalInstructionCid`,
+--   `availableActions`, the transaction-history metadata).
+module Splice.Testing.Tokens.TestTokenV2 where
+
+import DA.Assert (assertDeadlineExceeded)
+import DA.Foldable (forA_)
+import DA.Optional (fromOptional, fromSomeNote, isSome)
+import DA.Text qualified as T
+import DA.Time (RelTime, addRelTime, days)
+
+
+-- Types (inlined from H2, TI1 and TI2)
+---------------------------------------
+
+-- | H2:12
+data InstrumentId = InstrumentId
+  with
+    admin : Party
+    id : Text
+  deriving (Eq, Ord, Show, Serializable)
+
+-- | H2:26, owner only. `None` is a special account (the mint account).
+data Account = Account
+  with
+    owner : Optional Party
+  deriving (Eq, Ord, Show, Serializable)
+
+-- | H2:48
+data Lock = Lock
+  with
+    holders : [Party]
+    expiresAt : Optional Time
+    expiresAfter : Optional RelTime
+    context : Optional Text
+  deriving (Eq, Ord, Show, Serializable)
+
+-- | H2:74 (without `meta`)
+data HoldingView = HoldingView
+  with
+    account : Account
+    instrumentId : InstrumentId
+    amount : Decimal
+    lock : Optional Lock
+  deriving (Eq, Show, Serializable)
+
+-- | TI1:13: the V1 transfer, as V1 callers submit it (without `meta`;
+-- `inputHoldingCids` at the closed `Holding`).
+data TransferV1 = TransferV1 with
+    sender : Party
+    receiver : Party
+    amount : Decimal
+    instrumentId : InstrumentId
+    requestedAt : Time
+    executeBefore : Time
+    inputHoldingCids : [ContractId Token]
+  deriving (Show, Eq, Serializable)
+
+-- | TI2: the V2 transfer, between accounts (without `meta`).
+data Transfer = Transfer with
+    sender : Account
+    receiver : Account
+    amount : Decimal
+    instrumentId : InstrumentId
+    requestedAt : Time
+    executeBefore : Time
+    inputHoldingCids : [ContractId Token]
+  deriving (Show, Eq, Serializable)
+
+-- | TI1:46 (without `meta`)
+data TransferInstructionResult = TransferInstructionResult with
+    output : TransferInstructionResult_Output
+    senderChangeCids : [ContractId Token]
+  deriving (Show, Eq, Serializable)
+
+-- | TI1:58. `ContractId TransferInstruction` is closed to its one
+-- implementation, `TokenTransferOffer`.
+data TransferInstructionResult_Output
+  = TransferInstructionResult_Pending
+      with
+        transferInstructionCid : ContractId TokenTransferOffer
+  | TransferInstructionResult_Completed
+      with
+        receiverHoldingCids : [ContractId Token]
+  | TransferInstructionResult_Failed
+  deriving (Show, Eq, Serializable)
+
+-- | TI1:217 (without `meta`)
+data TransferFactoryView = TransferFactoryView
+  with
+    admin : Party
+  deriving (Show, Eq, Serializable)
+
+
+-- Templates
+------------
+
+-- | A holding, owned by an account. HO:20
+template Token with
+     holding : HoldingView
+  where
+    signatory accountParties holding.instrumentId.admin holding.account, holding.instrumentId.admin
+
+    ensure
+      holding.amount > 0.0 -- positive amounts
+      && isSome holding.account.owner -- holdings for regular accounts only
+
+-- | A transfer instruction in state Authorized (see the header). Unlike
+-- TestTokenV1's offer, it is not itself a holding: the offered amount is a
+-- separate locked `Token`, listed in `transfer.inputHoldingCids`. TR:29
+template TokenTransferOffer with
+    transfer : Transfer
+    mintAmount : Decimal
+  where
+    ensure isValidTransfer transfer
+
+    signatory accountParties transfer.instrumentId.admin transfer.sender, transfer.instrumentId.admin
+    observer accountParties transfer.instrumentId.admin transfer.receiver
+
+    -- TI1:123 (controller: the V1 view's receiver), UT:265 (adapter),
+    -- TR (Authorized -> Accepted)
+    choice TransferInstruction_Accept : TransferInstructionResult
+      controller accountOwnerForV1 transfer.receiver
+      do
+        senderChangeCids <- debitHoldings fetchAndArchiveLockedToken this
+        tokenCid <- create Token with
+          holding = (senderHoldingFromTransfer transfer) with
+            account = transfer.receiver
+        pure TransferInstructionResult with
+          senderChangeCids
+          output = TransferInstructionResult_Completed with
+            receiverHoldingCids = [tokenCid]
+
+    -- TI1:138, UT:283, TR (Authorized -> Rejected)
+    choice TransferInstruction_Reject : TransferInstructionResult
+      controller accountOwnerForV1 transfer.receiver
+      do
+        senderChangeCids <- unlockTokenTransferOffer this
+        pure TransferInstructionResult with
+          output = TransferInstructionResult_Failed
+          senderChangeCids
+
+    -- TI1:149, UT:251, TR (Authorized -> Withdrawn)
+    choice TransferInstruction_Withdraw : TransferInstructionResult
+      controller accountOwnerForV1 transfer.sender
+      do
+        senderChangeCids <- unlockTokenTransferOffer this
+        pure TransferInstructionResult with
+          output = TransferInstructionResult_Failed
+          senderChangeCids
+
+    -- TI1:157, UT:296
+    choice TransferInstruction_Update : TransferInstructionResult
+      with
+        extraActors : [Party]
+      controller transfer.instrumentId.admin :: extraActors
+      do
+        abort "transferInstruction_updateImpl: update is not used on transfer instruction compatibility wrappers"
+
+-- | The rules: the V1 transfer factory, implemented with V2, and minting by
+-- offer. TV2:44
+template TokenRules with
+    admin : Party
+  where
+    signatory admin
+
+    -- TI1:200 (nonconsuming, controller `actor`), U (publicFetchDefaultImpl)
+    nonconsuming choice TransferFactory_PublicFetch : TransferFactoryView
+      with
+        expectedAdmin : Party
+        actor : Party
+      controller actor
+      do
+        requireMatchExpected ("expectedAdmin", expectedAdmin) admin
+        pure TransferFactoryView with admin
+
+    -- TI1:181 (nonconsuming, controller the sender), UT:301 (adapter),
+    -- TV2:157 (`token_transferFactory_transferImpl`)
+    nonconsuming choice TransferFactory_Transfer : TransferInstructionResult
+      with
+        expectedAdmin : Party
+        transfer : TransferV1
+      controller transfer.sender
+      do
+        requireMatchExpected ("arg.expectedAdmin", expectedAdmin) admin
+        transferFactory_transfer admin (upcastTransfer transfer)
+
+    -- TV2:113: offer `amount` new tokens to `receiver`, from the mint account.
+    nonconsuming choice TokenRules_OfferMint : ContractId TokenTransferOffer
+      with
+        receiver : Account
+        amount : Decimal
+        instrumentId : InstrumentId
+        offeredAt : Time
+      controller admin
+      do
+        requireMatchExpected ("instrumentId.admin", instrumentId.admin) admin
+        assertDeadlineExceeded "offeredAt" offeredAt
+        create TokenTransferOffer with
+          mintAmount = amount
+          transfer = Transfer with
+            sender = mintAccount
+            receiver
+            amount
+            instrumentId
+            inputHoldingCids = []
+            requestedAt = offeredAt
+            executeBefore = offeredAt `addRelTime` days 7
+
+
+-- The V2 transfer, specialised to owner-only accounts
+------------------------------------------------------
+
+-- | TV2:157 `token_transferFactory_transferImpl`, then AC/TR's
+-- Init -> Authorized transition (and on to Accepted for a transfer to
+-- oneself): debit the sender's unlocked inputs, lock the amount in a new
+-- token, and create the offer (or pay the receiver at once).
+transferFactory_transfer : Party -> Transfer -> Update TransferInstructionResult
+transferFactory_transfer admin transfer = do
+  require' ("transfer.instrumentId.admin", transfer.instrumentId.admin) isEqualR ("transferFactory.admin", admin)
+  assertDeadlineExceeded "transfer.requestedAt" transfer.requestedAt
+  let offer = TokenTransferOffer with mintAmount = 0.0; transfer
+  senderChangeCids <- debitHoldings fetchAndArchiveUnlockedToken offer
+  lockedCids <- createLockedInputs transfer
+  let instr = offer with transfer.inputHoldingCids = lockedCids
+  if transfer.receiver == transfer.sender
+    then do
+      -- TR: Authorized -> Accepted, in the same transaction
+      senderChangeCids2 <- debitHoldings fetchAndArchiveLockedToken instr
+      tokenCid <- create Token with
+        holding = (senderHoldingFromTransfer transfer) with
+          account = transfer.receiver
+      pure TransferInstructionResult with
+        senderChangeCids = senderChangeCids ++ senderChangeCids2
+        output = TransferInstructionResult_Completed with
+          receiverHoldingCids = [tokenCid]
+    else do
+      pendingCid <- create instr
+      pure TransferInstructionResult with
+        senderChangeCids
+        output = TransferInstructionResult_Pending pendingCid
+
+-- | TR: archive the inputs (with the given check), and create the sender's
+-- change if they exceed the amount. Minted amounts count as inputs.
+debitHoldings : (InstrumentId -> Account -> ContractId Token -> Update Token) -> TokenTransferOffer -> Update [ContractId Token]
+debitHoldings fetchAndArchiveToken offer = do
+  inputAmount <- sumAndArchiveHoldings fetchAndArchiveToken offer.transfer
+  require' ("inputAmount + mintAmount for " <> show offer.transfer.instrumentId, inputAmount + offer.mintAmount) isGreaterOrEqualR
+    ("transfer.amount", offer.transfer.amount)
+  let remainder = inputAmount - offer.transfer.amount
+  if remainder <= 0.0 then pure [] else do
+    cid <- create Token with
+      holding = (senderHoldingFromTransfer offer.transfer) with
+        amount = remainder
+    pure [cid]
+
+-- | TR
+sumAndArchiveHoldings : (InstrumentId -> Account -> ContractId Token -> Update Token) -> Transfer -> Update Decimal
+sumAndArchiveHoldings fetchAndArchiveToken transfer = do
+  inputAmounts <- forA transfer.inputHoldingCids $ \cid -> do
+    token <- fetchAndArchiveToken transfer.instrumentId transfer.sender cid
+    pure token.holding.amount
+  pure (sum inputAmounts)
+
+-- | TR: lock the transferred amount for the sender, until `executeBefore`.
+createLockedInputs : Transfer -> Update [ContractId Token]
+createLockedInputs transfer = do
+  let admin = transfer.instrumentId.admin
+  lockedCid <- create Token with
+    holding = (senderHoldingFromTransfer transfer) with
+      lock = Some $ Lock with
+        holders = admin :: accountParties admin transfer.sender
+        expiresAt = Some transfer.executeBefore
+        expiresAfter = None
+        context = Some $ "transfer to " <> show transfer.receiver
+  pure [lockedCid]
+
+-- | TR: archive the locked tokens of an offer and return the amount to the
+-- sender, unlocked.
+unlockTokenTransferOffer : TokenTransferOffer -> Update [ContractId Token]
+unlockTokenTransferOffer offer = do
+  let transfer = offer.transfer
+  _ <- sumAndArchiveHoldings fetchAndArchiveLockedToken transfer
+  tokenCid <- create Token with
+    holding = senderHoldingFromTransfer transfer
+  pure [tokenCid]
+
+-- | TR
+senderHoldingFromTransfer : Transfer -> HoldingView
+senderHoldingFromTransfer transfer = HoldingView with
+  account = transfer.sender
+  amount = transfer.amount
+  instrumentId = transfer.instrumentId
+  lock = None
+
+-- | HO:39
+fetchAndArchiveLockedToken : InstrumentId -> Account -> ContractId Token -> Update Token
+fetchAndArchiveLockedToken expectedInstrumentId expectedOwner tokenCid = do
+  token <- fetch tokenCid
+  require' ("inputHolding.instrumentId", token.holding.instrumentId) isEqualR ("expectedInstrumentId", expectedInstrumentId)
+  require' ("inputHolding.account", token.holding.account) isEqualR ("expectedOwner", expectedOwner)
+  require "Token is locked" (isSome token.holding.lock)
+  archive tokenCid
+  return token
+
+-- | HO:48: an input is unlocked, or its lock has expired.
+fetchAndArchiveUnlockedToken : InstrumentId -> Account -> ContractId Token -> Update Token
+fetchAndArchiveUnlockedToken expectedInstrumentId expectedOwner tokenCid = do
+  token <- fetch tokenCid
+  require' ("inputHolding.instrumentId", token.holding.instrumentId) isEqualR ("expectedInstrumentId", expectedInstrumentId)
+  require' ("inputHolding.account", token.holding.account) isEqualR ("expectedOwner", expectedOwner)
+  forA_ token.holding.lock $ \lock ->
+    case lock.expiresAt of
+      None -> abort "input holding is locked indefinitely, cannot be used for transfer"
+      Some expiresAt -> assertDeadlineExceeded "input holding lock expiresAt" expiresAt
+  archive tokenCid
+  return token
+
+
+-- Accounts and conversions (UC, specialised to owner-only accounts)
+---------------------------------------------------------------------
+
+-- | UC:175 `accountParties`: the principal; no provider.
+accountParties : Party -> Account -> [Party]
+accountParties admin account = [accountPrincipal admin account]
+
+-- | UC:158: the owner, or the admin for a special account.
+accountPrincipal : Party -> Account -> Party
+accountPrincipal admin account = fromOptional admin account.owner
+
+-- | UC:162
+basicAccount : Party -> Account
+basicAccount owner = Account (Some owner)
+
+-- | Events: the mint account, a special account without owner.
+mintAccount : Account
+mintAccount = Account None
+
+-- | UC:147: the party that stands for a special account in V1 views.
+specialAccountOwnerStubV1 : Party
+specialAccountOwnerStubV1 =
+  fromSomeNote "specialAccountOwnerStubV1: invalid party" $
+  partyFromText "cip-112_no-owner::1220000000000000000000000000000000000000000000000000000000000000abcd"
+
+-- | UC:153
+accountOwnerForV1 : Account -> Party
+accountOwnerForV1 account = fromOptional specialAccountOwnerStubV1 account.owner
+
+-- | UT `upcast` of a V1 transfer, without account metadata: basic accounts,
+-- except that the V1 stub party stands for the special account.
+upcastTransfer : TransferV1 -> Transfer
+upcastTransfer v1 = Transfer with
+    sender = accountFromV1 v1.sender
+    receiver = accountFromV1 v1.receiver
+    amount = v1.amount
+    instrumentId = v1.instrumentId
+    requestedAt = v1.requestedAt
+    executeBefore = v1.executeBefore
+    inputHoldingCids = v1.inputHoldingCids
+  where
+    accountFromV1 p = if p == specialAccountOwnerStubV1 then mintAccount else basicAccount p
+
+-- | UT:44 `isValidTransferV2`, without the metadata checks.
+isValidTransfer : Transfer -> Bool
+isValidTransfer Transfer{..} = amount > 0.0 && requestedAt <= executeBefore
+
+
+-- Requirement helpers (U)
+--------------------------
+
+-- | U:58
+require : CanAssert m => Text -> Bool -> m ()
+require msg invariant =
+  assertMsg ("The requirement '" <> msg <> "' was not met.") invariant
+
+-- | U:64
+require' : (Show a, Show b) => (Text, a) -> (Text, a -> b -> Bool) -> (Text, b) -> Update ()
+require' (desc1, v1) (descFailure, predicate) (desc2, v2)
+  | predicate v1 v2 = pure ()
+  | otherwise = fail $ T.unlines
+      [ "'" <> desc1 <> "' " <> descFailure <> " '" <> desc2 <> "'."
+      , desc1 <> ": " <> show v1
+      , desc2 <> ": " <> show v2
+      ]
+
+-- | U:82
+isEqualR : Eq a => (Text, a -> a -> Bool)
+isEqualR = ("is not equal to", (==))
+
+-- | U:86
+isGreaterOrEqualR : Ord a => (Text, a -> a -> Bool)
+isGreaterOrEqualR = ("is less than", (>=))
+
+-- | U:127
+requireMatchExpected : (Eq a, Show a) => (Text, a) -> a -> Update ()
+requireMatchExpected actual expected = require' actual isEqualR ("expected value", expected)
