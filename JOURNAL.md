@@ -652,3 +652,24 @@ decided and why.
   `Ledger.Follows`, axioms.
 - **Next (maintainer).** Replace Stage 2 (interfaces) with allocation
   support in TestTokenV1, to see how it changes the abstraction.
+
+## 2026-11-15 — Stage 2 replaced: allocations
+
+- **Decided (maintainer).** "I want to focus on a different problem next:
+  adding allocation support to TestTokenV1. I'd like to see how that impacts
+  the abstraction. Please replace the current Stage 2 (interfaces) with the
+  one for allocations." I edited `docs/EXPERIMENT.md` at the maintainer's
+  explicit request: Stage 2 is now "TestTokenV1 with allocations, interfaces
+  inlined"; the stages intro and table follow. The interfaces stage is gone
+  from the plan, and with it the vetting question and finding 2 (fake
+  holdings) wait until interfaces are added.
+- **Found.** In the original `TestTokenV1`, `Allocation_ExecuteTransfer` and
+  `Allocation_Cancel` are controlled by `[executor, sender, receiver]`
+  together (`_refs/splice/token-standard/splice-api-token-allocation-v1/daml/Splice/Api/Token/AllocationV1.daml`,
+  `allocationControllers`). The token's tests submit them with all three as
+  `actAs` (`examples/splice-test-token-v1-test/.../TestAllocationHappyV1.daml`
+  L62). Single-requester commits (D9) cannot do that, so the earlier "D9/D10
+  stay for all planned stages" needs revisiting for Stage 2. In real use
+  the executor settles from its own contract, e.g. the trading app's
+  `OTCTrade_Settle`, signed by the venue and all traders. Recorded as step 2
+  of the new Stage 2, a review point.

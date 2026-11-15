@@ -132,7 +132,10 @@ the target packages are vetted, and for single-requester commits.
 
 ## Before Stage 2
 
-1. **Decide the vetting state** (maintainer). Stage 2 reopens `Holding`.
+1. **Decide the vetting state** (maintainer). *Superseded 2026-11-15: Stage 2
+   is now allocations, with interfaces still inlined, so `Holding` stays
+   closed and this question waits until interfaces are added.* The original
+   item: Stage 2 reopened `Holding`.
    Under D8, which packages count as vetted decides whether a foreign
    implementation of `Holding` can be passed to `TransferFactory_Transfer`.
    With only the token-standard API packages and TestTokenV1 vetted,
@@ -158,5 +161,7 @@ the target packages are vetted, and for single-requester commits.
 ## Decisions requested
 
 - Approve the end of Stage 1.
-- The vetting state for Stage 2 (item 1).
+- How Stage 2's jointly controlled allocation choices are authorised: lift
+  D9, or add a settlement app to the closed package set (EXPERIMENT.md,
+  Stage 2, step 2).
 - Whether to do items 2 and 3 before starting Stage 2 (recommended).

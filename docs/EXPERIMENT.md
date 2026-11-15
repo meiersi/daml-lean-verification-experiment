@@ -77,14 +77,15 @@ Starting points:
 
 ## Stages 1 to 4
 
-Every stage is about **transfers only** (no allocations) and proves **ownership**. The code is in
+Stages 1, 3 and 4 are about **transfers only**; Stage 2 adds **allocations**. Every stage proves
+**ownership**. The code is in
 [hyperledger-labs/splice](https://github.com/hyperledger-labs/splice) under
 `token-standard/examples/`.
 
 | Stage | Target | What is new |
 |---|---|---|
 | 1 | `TestTokenV1`, interfaces inlined | the whole method and its infrastructure, on one small module |
-| 2 | `TestTokenV1` as it is | interfaces as a language feature |
+| 2 | `TestTokenV1` with allocations, interfaces inlined | allocations: amounts locked for a settlement that a third party executes |
 | 3 | `TestTokenV2`, custom authorization removed | the V2 structure of holdings and transfers |
 | 4 | Splice Amulet | a production code base; transfers through the token-standard interfaces |
 
@@ -113,11 +114,39 @@ Done when: the ported Daml Script tests pass on the stripped-down module, owners
 all its transfer choices, the Lean test runs through the transfer, and the journal says what to
 change before Stage 2.
 
-### Stage 2: `TestTokenV1` with interfaces
+### Stage 2: `TestTokenV1` with allocations
 
-Add interfaces to the Lean model, and repeat for the original `TestTokenV1` transfer path with its
-real dependencies on the token-standard interface packages. The Stage 1 mirror and proof are the
-guide; how much of them carries over is one of the things to learn.
+Besides transfers, `TestTokenV1` implements **allocations**: a factory choice
+(`AllocationFactory_Allocate`) that locks an amount of the sender's holdings for a settlement as a
+`TokenAllocation`, and choices on the allocation to execute its transfer leg
+(`Allocation_ExecuteTransfer`), to cancel it (`Allocation_Cancel`), or for the sender to withdraw
+it (`Allocation_Withdraw`). Like a transfer offer, an allocation is itself the holding for the
+allocated amount. Unlike an offer, it is settled by a third party, the settlement's executor,
+together with the sender and receiver. The question for this stage is how allocations change the
+escrow abstraction of Stage 1 (`docs/stage1-escrow.md`) and the properties built on it.
+
+Expected course:
+
+1. Extend the **stripped-down Daml module** of Stage 1 with allocations, interfaces still inlined.
+   Port the token's allocation tests (`TestAllocationHappyV1`, `TestAllocationNegativeV1`).
+   *Review point.*
+2. **Agree how the jointly controlled choices are authorised.** `Allocation_ExecuteTransfer` and
+   `Allocation_Cancel` are controlled by the executor, the sender and the receiver together. The
+   token's tests submit them with all three as `actAs` parties, which single-requester commits
+   (DEVIATIONS.md, D9) cannot express. The options include lifting D9 for this stage, or adding a
+   settlement application (such as the trading app's `OTCTrade`) to the closed package set (D8).
+   *Review point.*
+3. **Extend the escrow spec and the abstraction**: what an allocation is in the abstract state,
+   and which abstract steps allocate, execute, cancel and withdraw. Say how each pinned property
+   changes (`refines`, `settle_once`, `ownership`, `offer_consent`, `total_supply`). *Review
+   point*, before the proof effort starts.
+4. **Mirror and prove**, one choice at a time. Extend the Lean test through the happy path of an
+   allocation: allocate, then execute, to the point where the holding changes owner.
+
+Done when: the ported allocation tests pass on the extended module, the revised escrow spec is
+agreed and `refines` is proved for every choice, every other pinned property is proved again or its
+change agreed, the Lean test runs an allocation through settlement, and the journal records how
+the abstraction changed and what that says about the method.
 
 ### Stage 3: `TestTokenV2` without its custom authorization
 
