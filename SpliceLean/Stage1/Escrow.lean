@@ -1,7 +1,7 @@
 import SpliceLean.Stage1.Ownership
 
 /-!
-# Stage 1: transfers refine an escrow spec (proved; statement awaiting review)
+# Stage 1: transfers refine an escrow spec (agreed 2026-11-15; pinned)
 
 A high-level characterisation of "transfers work as expected": the token
 code, seen through an abstraction function, behaves like a small escrow

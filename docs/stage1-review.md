@@ -14,9 +14,15 @@ are in [stage1-ownership.md](stage1-ownership.md).
 | The Lean test runs through the transfer | Yes. `tests/SpliceLeanTests/Stage1.lean` (56 `#guard`s): the admin mints and transfers to alice; alice sends bob 10; bob accepts, and the holding changes owner. Every ported Daml test has a Lean counterpart |
 | The journal says what to change before Stage 2 | Yes, below and in the journal |
 
-## The three properties (pinned, proved)
+## The properties (pinned, proved)
 
-All three are proved without `sorry`. Their axioms are
+**Headline (added after this review was first written):** `refines`, the
+token code refines a nine-step escrow spec, and its corollary `settle_once`
+(an offer is accepted, rejected or withdrawn at most once). See
+[stage1-escrow.md](stage1-escrow.md). The three properties below remain
+pinned: they state facts about commands and supply that `refines` does not.
+
+All of them are proved without `sorry`. Their axioms are
 `[propext, Classical.choice, Quot.sound]`, pinned in
 `tests/SpliceLeanTests/Pins.lean`.
 

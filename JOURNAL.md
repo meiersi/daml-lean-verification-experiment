@@ -640,3 +640,15 @@ decided and why.
   read the code (`settle_run`, ~30 lines). Details: docs/stage1-escrow.md,
   "A corollary".
 - **Awaiting review:** whether to keep and pin `refines` and `settle_once`.
+
+## 2026-11-15 — `refines` and `settle_once` pinned
+
+- **Decided (maintainer).** "OK, let's pin it": `refines` is the headline
+  characterisation of Stage 1, with `settle_once` as a corollary. The three
+  earlier properties stay pinned.
+- **Pinned** (`pins-regen --write`): `refines` with `Escrow.State`,
+  `Escrow.Step`, `credit`, `put`, `drop`, `State.init`, `abstraction`,
+  `freeOf`, `transferOf?`, axioms; `settle_once` with `Settles`,
+  `Ledger.Follows`, axioms.
+- **Next (maintainer).** Replace Stage 2 (interfaces) with allocation
+  support in TestTokenV1, to see how it changes the abstraction.

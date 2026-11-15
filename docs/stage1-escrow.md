@@ -1,10 +1,11 @@
-# Stage 1: transfers refine an escrow spec (proved; statement awaiting review)
+# Stage 1: transfers refine an escrow spec (agreed, proved, pinned)
 
 Proposed 2026-11-15, and proved the same day so that the maintainer can judge
 its value ("I'm not sure on the ROI of this model, but I think it's worth
 seeing the proof to know better"). The Lean is in
 [`SpliceLean/Stage1/Escrow.lean`](../SpliceLean/Stage1/Escrow.lean). Nothing
-is pinned: the statement still awaits review.
+was pinned at first. **Agreed and pinned 2026-11-15** ("OK, let's pin it"),
+together with the corollary `settle_once`.
 
 ## Why
 
@@ -172,7 +173,7 @@ helpers included.
   exactness, once, no overdraft). Each is an induction over abstract runs,
   independent of the token code.
 
-## A corollary: settled at most once (proposed and proved 2026-11-15)
+## A corollary: settled at most once (agreed, proved, pinned 2026-11-15)
 
 To see what the model buys, one corollary was derived (maintainer: "Let's
 derive one corollary"). It is the property asked about earlier, generalised
@@ -194,7 +195,7 @@ theorem settle_once
 In words: once a commit has accepted, rejected or withdrawn the offer `cid`,
 no later commit can accept, reject or withdraw it again, whatever happens in
 between. `Follows` (new, in `Ledger.lean`) is "reached by zero or more valid
-commits". Axioms: `[propext, Classical.choice, Quot.sound]`. Not pinned.
+commits". Axioms: `[propext, Classical.choice, Quot.sound]`. Pinned.
 
 **How it uses the model** (~110 lines in all):
 
