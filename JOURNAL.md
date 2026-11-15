@@ -452,3 +452,11 @@ decided and why.
   its sender submitted, naming exactly its transfer.
   `docs/stage1-ownership.md` gives the reasoning, a proof plan and two
   questions (strength; enumerating the two offer-creating commands).
+
+## 2026-11-15 — `offer_consent` agreed and pinned
+
+- **Decided (maintainer).** `offer_consent` as proposed ("OK like this"),
+  including the exact transfer and the enumeration of the two
+  offer-creating commands in `NamesTransfer`.
+- **Done.** Pinned its statement, `Creates`, `NamesTransfer`, and its
+  axioms. Those still show `sorryAx`; the proof is next.

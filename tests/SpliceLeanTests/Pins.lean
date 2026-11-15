@@ -142,3 +142,43 @@ info: 'Stage1.total_supply' depends on axioms: [propext, Classical.choice, Quot.
 -/
 #guard_msgs in
 #print axioms Stage1.total_supply
+
+-- Stage 1: consent to offers (agreed 2026-11-15). Stated over `Ledger.Run`
+-- and `Ledger.Action.nodes` (ledger model, reviewed through commits).
+
+/--
+info: @Stage1.offer_consent : ∀ {hist : List (Ledger.Commit Stage1.TestToken Stage1.Choice × Stage1.Action)}
+  {s : Stage1.State},
+  Ledger.Run Stage1.TestToken Stage1.Choice hist s →
+    ∀ {cid : Ledger.ContractId} {o : Stage1.TokenTransferOffer},
+      Ledger.State.lookup s cid = some (Stage1.TestToken.tokenTransferOffer o) →
+        ∃ c tx,
+          (c, tx) ∈ hist ∧
+            Stage1.Creates tx cid (Stage1.TestToken.tokenTransferOffer o) ∧
+              c.requester = o.transfer.sender ∧ Stage1.NamesTransfer c.cmd o.transfer
+-/
+#guard_msgs in
+#check @Stage1.offer_consent
+
+/--
+info: def Stage1.Creates : Stage1.Action → Ledger.ContractId → Stage1.TestToken → Prop :=
+fun tx cid t => Ledger.Action.create cid t ∈ Ledger.Action.nodes tx
+-/
+#guard_msgs in
+#print Stage1.Creates
+
+/--
+info: def Stage1.NamesTransfer : Stage1.Cmd → Stage1.Transfer → Prop :=
+fun cmd transfer =>
+  cmd = Ledger.Cmd.create (Stage1.TestToken.tokenTransferOffer { transfer := transfer }) ∨
+    ∃ rulesCid expectedAdmin actors,
+      cmd = Ledger.Cmd.exercise rulesCid (Stage1.Choice.TransferFactory_Transfer expectedAdmin transfer) actors
+-/
+#guard_msgs in
+#print Stage1.NamesTransfer
+
+/--
+info: 'Stage1.offer_consent' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Stage1.offer_consent

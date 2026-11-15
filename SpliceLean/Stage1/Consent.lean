@@ -1,7 +1,7 @@
 import SpliceLean.Stage1.Supply
 
 /-!
-# Stage 1: consent to offers (PROPOSED, awaiting review)
+# Stage 1: consent to offers (agreed 2026-11-15)
 
 `ownership` says that in a commit by someone else, `p`'s balance falls only
 when the requester accepts an offer from `p`. It does not say that `p` ever
@@ -38,7 +38,7 @@ def NamesTransfer (cmd : Cmd) (transfer : Transfer) : Prop :=
   ∃ rulesCid expectedAdmin actors,
     cmd = .exercise rulesCid (.TransferFactory_Transfer expectedAdmin transfer) actors
 
-/-- **Consent to offers (Stage 1), PROPOSED.** In any run from the empty
+/-- **Consent to offers (Stage 1).** In any run from the empty
 ledger, every active offer was created by a commit in the history that its
 sender submitted and whose command named exactly its transfer. -/
 theorem offer_consent {hist : List (Commit TestToken Choice × Action)} {s : State}

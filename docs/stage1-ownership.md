@@ -191,7 +191,7 @@ other vetted implementations of `Holding`, supply as defined here would count
 their holdings too, and Stage 2 has to revisit it. See the fake-holding
 question in the journal.
 
-## Consent to offers (PROPOSED, REVIEW POINT)
+## Consent to offers (agreed 2026-11-15)
 
 In [`SpliceLean/Stage1/Consent.lean`](../SpliceLean/Stage1/Consent.lean),
 stated with `sorry -- pending property`:
