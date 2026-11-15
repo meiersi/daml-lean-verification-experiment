@@ -147,7 +147,7 @@ asks for and for later stages?
   the admin mints and transfers to alice, alice sends bob 10, and bob accepts.
   Every ported Daml test has a Lean counterpart.
 
-## Total supply (PROPOSED, proved; awaiting review)
+## Total supply (agreed and pinned 2026-11-15)
 
 In [`SpliceLean/Stage1/Supply.lean`](../SpliceLean/Stage1/Supply.lean):
 

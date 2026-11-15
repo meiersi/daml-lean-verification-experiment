@@ -427,3 +427,13 @@ decided and why.
   differ in their decidability instance, so `funext` needed a case split on
   `holdingView? t`. And `simp only` cannot see through `ofInstrument`
   without unfolding it.
+
+## 2026-11-15 — `total_supply` agreed and pinned
+
+- **Decided (maintainer).** `total_supply` is agreed as written ("yes").
+- **Done.** Pinned: its statement, `supply`, `supplyOf`, and its axioms
+  (`[propext, Classical.choice, Quot.sound]`). `holdingView?` and
+  `transferHoldingView` are pinned already. The general key lemma
+  `applyCommit_weight` is not pinned, like `balance_change`.
+- **Stage 1 now has two pinned properties,** `ownership` and
+  `total_supply`, both proved. Awaiting the end-of-stage review.

@@ -96,3 +96,49 @@ info: 'Stage1.ownership' depends on axioms: [propext, Classical.choice, Quot.sou
 -/
 #guard_msgs in
 #print axioms Stage1.ownership
+
+-- Stage 1: total supply (agreed 2026-11-15). Proved from the same key lemma,
+-- in its general form `Stage1.applyCommit_weight` (not pinned).
+
+/--
+info: Stage1.total_supply : ∀ (i : Stage1.InstrumentId) {s s' : Stage1.State}
+  {c : Ledger.Commit Stage1.TestToken Stage1.Choice} {tx : Stage1.Action},
+  Ledger.Reachable Stage1.TestToken Stage1.Choice s →
+    Ledger.applyCommit s c = Except.ok (s', tx) →
+      Stage1.supply i s' = Stage1.supply i s ∨
+        c.requester = i.admin ∧
+          ((∃ t, c.cmd = Ledger.Cmd.create t ∧ Stage1.supply i s' = Stage1.supply i s + Stage1.supplyOf i t) ∨
+            ∃ cid actors t,
+              c.cmd = Ledger.Cmd.archive cid actors ∧
+                Ledger.State.lookup s cid = some t ∧ Stage1.supply i s' = Stage1.supply i s - Stage1.supplyOf i t)
+-/
+#guard_msgs in
+#check @Stage1.total_supply
+
+/--
+info: def Stage1.supply : Stage1.InstrumentId → Stage1.State → Daml.Decimal :=
+fun i s =>
+  (List.map
+      (fun x =>
+        match x with
+        | (fst, t) => Stage1.supplyOf i t)
+      s.active).sum
+-/
+#guard_msgs in
+#print Stage1.supply
+
+/--
+info: def Stage1.supplyOf : Stage1.InstrumentId → Stage1.TestToken → Daml.Decimal :=
+fun i t =>
+  match Stage1.holdingView? t with
+  | some h => if h.instrumentId = i then h.amount else 0
+  | none => 0
+-/
+#guard_msgs in
+#print Stage1.supplyOf
+
+/--
+info: 'Stage1.total_supply' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Stage1.total_supply

@@ -1,7 +1,7 @@
 import SpliceLean.Stage1.Ownership
 
 /-!
-# Stage 1: total supply (PROPOSED, awaiting review)
+# Stage 1: total supply (agreed 2026-11-15)
 
 The **supply** of an instrument is the total amount of all holdings of it, by
 every owner, locked or not (an open transfer offer counts once, as its
@@ -71,7 +71,7 @@ theorem admin_mem_signatories_of_supplyOf {i : InstrumentId} {t : TestToken}
     · exact absurd rfl h
   | tokenRules _ => simp [supplyOf, holdingView?] at h
 
-/-- **Total supply (Stage 1), PROPOSED.** A commit on a reachable ledger
+/-- **Total supply (Stage 1).** A commit on a reachable ledger
 leaves the supply of every instrument `i` unchanged, unless it is a root
 `create` or `archive` of a holding, submitted by `i`'s admin; then the supply
 changes by exactly that holding's amount of `i`. -/
