@@ -37,3 +37,24 @@ decided and why.
   one Daml checkout (3.5.2, the SDK that compiles Splice), not two. cf-docs'
   `ledger-model-detailed.mdx` defines required authorizers and
   well-authorization; the Lean ledger model will follow it and cite it.
+
+## 2026-11-15 — Stage 0: setup built
+
+- **Decided (maintainer).** The amended setup is approved. The firewall now
+  allows `get.digitalasset.com` and `release(s).lean-lang.org`.
+- **Done.** Toolchains: Lean v4.35.0 (elan), and Daml SDK 3.5.2 (dpm) with
+  OpenJDK 21, which Daml Script needs (logged in the sandbox's SETUP.md).
+  Repo: `lean-toolchain`, `lakefile.toml` (no dependencies), the test library
+  with an empty `Pins.lean`, `scripts/check.sh` and `scripts/lint.py`,
+  `AGENTS.md` (`CLAUDE.md` links to it), `.claude/settings.json` (the
+  `lean@leanprover` plugin), `DEVIATIONS.md`.
+- **Checked the gate catches what it should,** on throwaway files: `axiom`,
+  `implemented_by`, an unmarked `sorry`, a missing or malformed citation, a
+  cited line past the end of the file, and a linter warning. A marked
+  pending `sorry` and prose in comments and strings pass.
+- **Learned.** Core Lean has `Rat`, and `grind` handles linear `Rat`
+  arithmetic. `decide` does not reduce `Rat` equalities (the gcd is
+  well-founded recursion), so tests use `#guard` (evaluation) rather than
+  `decide`. That is fine for tests; proofs use `grind`/`simp`.
+- **Decided.** Plain Lean files, not the `module` system: at this size, the
+  `@[expose]` bookkeeping that con-leche carries buys nothing.

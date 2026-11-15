@@ -1,0 +1,16 @@
+name = "splice-lean"
+defaultTargets = ["SpliceLean"]
+testDriver = "SpliceLeanTests"
+
+# No dependencies (maintainer decision 2026-11-15: no Mathlib unless a
+# proof needs it and the maintainer agrees).
+
+[[lean_lib]]
+name = "SpliceLean"
+
+# Tests: the happy-path transfer tests and the statement/axiom pins
+# (tests/Pins.lean). `lake test` builds this library; a failing `#guard` or
+# `#guard_msgs` is a build error.
+[[lean_lib]]
+name = "SpliceLeanTests"
+srcDir = "tests"
