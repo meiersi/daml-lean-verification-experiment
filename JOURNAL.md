@@ -561,3 +561,11 @@ decided and why.
   choice-specific. A generic lemma, "weight after = weight before + created −
   consumed, read off the transaction's nodes", would leave each choice to
   say only what its transaction contains.
+
+## 2026-11-15 — Revised statements approved
+
+- **Decided (maintainer).** "revised statements look good so far": the
+  statements of `8b362a4` (commands without actors) and their pins stand.
+- **Still awaiting review** (docs/stage1-review.md): the end of Stage 1, the
+  vetting state for Stage 2, the groundwork before Stage 2, and when to lift
+  D9/D10.

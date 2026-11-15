@@ -261,7 +261,7 @@ that names its transfer, with the sender as actor or requester.
    or an actor of an exercise enclosing the create". That is closer to
    authorization, weaker on terms.)
 
-## Commands without actors (proposed 2026-11-15, awaiting review)
+## Commands without actors (agreed 2026-11-15)
 
 **Why.** The maintainer asked why `total_supply`'s archive branch left the
 actors existential instead of tying them to the admin. They could not be:
@@ -280,8 +280,8 @@ the engine computes them as the controllers. Nor is there a fetch command.
   exercise with no controllers fails with "no controllers". The transaction
   still records the actors.
 
-**The revised statements** (pins updated in the same commit, to keep the gate
-green; they await approval):
+**The revised statements** (pinned; approved by the maintainer: "revised
+statements look good so far"):
 
 ```lean
 theorem ownership ... :

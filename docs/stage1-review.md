@@ -26,12 +26,12 @@ All three are proved without `sorry`. Their axioms are
 | `offer_consent` | `Stage1/Consent.lean` | Every active offer was created by a commit its sender submitted, whose command named exactly the offer's transfer: a direct create (only by the admin, for its own offer), or `TransferFactory_Transfer` expecting the instrument admin |
 | `total_supply` | `Stage1/Supply.lean` | An instrument's supply changes only through a root create or archive of a holding of it owned by the instrument admin, submitted by that admin, and then by exactly that amount. No choice changes supply |
 
-**Revision proposed after this review was written** (see
+**Revision agreed after this review was written** (see
 [stage1-ownership.md](stage1-ownership.md), "Commands without actors"):
 commands no longer name actors, as in the Ledger API, so the three
 statements lose their `actors` existentials and say more (the rows above
-already describe the revised versions). The pins were updated with the
-revision, to keep the gate green; they await approval.
+already describe the revised versions). The maintainer approved
+the revision and its pins (2026-11-15).
 
 Together: your balance falls without you submitting only through an offer
 whose exact terms you submitted earlier, and only the admin can mint or burn.
@@ -149,7 +149,6 @@ the target packages are vetted, and for single-requester commits.
 
 ## Decisions requested
 
-- Approve the revised statements (commands without actors) and their pins.
 - Approve the end of Stage 1.
 - The vetting state for Stage 2 (item 1).
 - Whether to do items 2 and 3 before starting Stage 2 (recommended), and when
