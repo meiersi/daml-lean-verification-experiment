@@ -298,3 +298,9 @@ decided and why.
   substance: in a commit submitted by bob alone, the admin's balance falls by
   the offered amount and bob's rises by it. Another test mirrors the Daml
   finding: accepting after `executeBefore` succeeds.
+
+## 2026-11-15 — Stage 1, choice 5: `TransferInstruction_Update`
+
+- **Done.** Body (always fails, with the same message), controllers (admin
+  plus `extraActors`), clause `0`. The proof is that the body cannot
+  succeed. Test included.

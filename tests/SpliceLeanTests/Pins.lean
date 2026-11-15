@@ -81,6 +81,7 @@ fun s q i x =>
                   lock := none } }) -
         Stage1.amountOf q i (Stage1.TestToken.tokenTransferOffer o)
     | x => 0
+  | Ledger.Cmd.exercise cid (Stage1.Choice.TransferInstruction_Update extraActors) actors => 0
 -/
 #guard_msgs in
 #print Stage1.balanceDelta

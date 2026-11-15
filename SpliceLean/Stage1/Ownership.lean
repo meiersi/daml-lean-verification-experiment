@@ -87,6 +87,7 @@ def balanceDelta (s : State) (q : Party) (i : InstrumentId) : Cmd → Decimal
           owner := o.transfer.receiver, lock := none } })
         - amountOf q i (.tokenTransferOffer o)
     | _ => 0
+  | .exercise _ (.TransferInstruction_Update ..) _ => 0
 
 theorem balance_eq_sumBy (q : Party) (i : InstrumentId) (s : State) :
     balance q i s = s.sumBy (amountOf q i) := rfl
@@ -148,6 +149,14 @@ theorem exercise_balance {s s₂ : State} {cid : ContractId} {t : TestToken} {ch
       refine ⟨State.wf_add (State.wf_remove hwf cid) _, fun q i => ?_⟩
       simp only [balance_eq_sumBy, State.sumBy_add, State.sumBy_remove _ hwf hl, balanceDelta, hl]
       grind
+    | _ => simp [Choice.body] at hb
+
+  | TransferInstruction_Update extraActors =>
+    cases t with
+    | tokenTransferOffer o =>
+      simp only [Choice.body, TokenTransferOffer.transferInstruction_update] at hb
+      obtain ⟨_, _, _, _, hr, -, -⟩ := Update.bind_ok hb
+      simp at hr
     | _ => simp [Choice.body] at hb
 
 /-- One commit: it preserves well-formedness and changes every balance by

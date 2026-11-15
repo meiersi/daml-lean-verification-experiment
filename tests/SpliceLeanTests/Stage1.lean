@@ -157,4 +157,10 @@ def createAdminOffer : Commit TestToken Choice := ⟨admin, 0, .create (adminOff
   | .ok s => balance bob instrId s == 10
   | .error _ => false
 
+/-! ## `TransferInstruction_Update` -/
+
+-- Always fails, even with the right controller.
+#guard errorOf (run [createAdminOffer, ⟨admin, 0, .exercise 0 (.TransferInstruction_Update []) [admin]⟩])
+  == some "V1.TransferInstruction_Update: not supported by TokenTransferOffer"
+
 end Stage1.Tests
