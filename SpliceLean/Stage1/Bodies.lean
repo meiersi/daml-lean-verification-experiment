@@ -208,13 +208,14 @@ end
 
 
 /-- Offers active after a body ran were active before, or the body created
-them, and then it is `TransferFactory_Transfer` for exactly that transfer.
+them, and then it is `TransferFactory_Transfer` for exactly that transfer,
+with the transfer's instrument admin as the expected admin.
 Model: the offer part of a body's specification -/
 def OffersFrom (ch : Choice) (s s₂ : State) (as : List Action) : Prop :=
   ∀ cid o, s₂.lookup cid = some (.tokenTransferOffer o) →
     s.lookup cid = some (.tokenTransferOffer o) ∨
     (Action.create cid (.tokenTransferOffer o) ∈ Action.nodes.nodesOf as ∧
-      ∃ expectedAdmin, ch = .TransferFactory_Transfer expectedAdmin o.transfer)
+      ch = .TransferFactory_Transfer o.transfer.instrumentId.admin o.transfer)
 
 /-- **What each choice body does.** From the input contract's lookup and a
 successful run of the body: the ACS stays well formed, every weight changes
@@ -223,7 +224,7 @@ theorem body_spec {s s₂ : State} {cid : ContractId} {t : TestToken} {ch : Choi
     {as : List Action} (hwf : s.WF) (hl : s.lookup cid = some t)
     (hb : Choice.body cid t ch e (if Choice.consuming ch then s.remove cid else s) = .ok ((), s₂, as)) :
     s₂.WF ∧
-    (∀ P actors, s₂.sumBy (weightOf P) = s.sumBy (weightOf P) + weightDelta P s (.exercise cid ch actors)) ∧
+    (∀ P, s₂.sumBy (weightOf P) = s.sumBy (weightOf P) + weightDelta P s (.exercise cid ch)) ∧
     OffersFrom ch s s₂ as := by
   cases ch with
   | TransferFactory_PublicFetch expectedAdmin actor =>
@@ -231,7 +232,7 @@ theorem body_spec {s s₂ : State} {cid : ContractId} {t : TestToken} {ch : Choi
     | tokenRules r =>
       simp [Choice.body, Choice.consuming, TokenRules.transferFactory_publicFetch] at hb
       obtain ⟨rfl, -⟩ := hb
-      exact ⟨hwf, fun P _ => by simp only [weightDelta]; grind, fun _ _ h => Or.inl h⟩
+      exact ⟨hwf, fun P => by simp only [weightDelta]; grind, fun _ _ h => Or.inl h⟩
     | _ => simp [Choice.body] at hb
   | TransferInstruction_Withdraw | TransferInstruction_Reject | TransferInstruction_Accept =>
     cases t with
@@ -245,7 +246,7 @@ theorem body_spec {s s₂ : State} {cid : ContractId} {t : TestToken} {ch : Choi
       obtain ⟨_, s₁', _, _, hc, hp', -⟩ := Update.bind_ok hr
       obtain ⟨-, rfl, -⟩ := Update.pure_ok hp'
       obtain ⟨rfl, -⟩ := Update.create_ok hc
-      refine ⟨State.wf_add (State.wf_remove hwf cid) _, fun P _ => ?_, fun cid' o' h => ?_⟩
+      refine ⟨State.wf_add (State.wf_remove hwf cid) _, fun P => ?_, fun cid' o' h => ?_⟩
       · simp only [State.sumBy_add, State.sumBy_remove _ hwf hl, weightDelta, hl]
         grind
       · rcases State.lookup_add h with h' | ⟨-, h'⟩
@@ -267,9 +268,9 @@ theorem body_spec {s s₂ : State} {cid : ContractId} {t : TestToken} {ch : Choi
       obtain ⟨-, rfl, rfl⟩ := Update.pure_ok hp
       simp only [TokenRules.transferFactory_transfer] at hx
       obtain ⟨_, _, a1, b1, h1, h2, rfl⟩ := Update.bind_ok hx
-      obtain ⟨-, rfl⟩ := requireMatchExpected_ok h1
+      obtain ⟨hexp, rfl⟩ := requireMatchExpected_ok h1
       obtain ⟨_, _, a2, b2, h3, h4, rfl⟩ := Update.bind_ok h2
-      obtain ⟨-, rfl⟩ := require_ok h3
+      obtain ⟨hadm, rfl⟩ := require_ok h3
       obtain ⟨_, _, a3, b3, h5, h6, rfl⟩ := Update.bind_ok h4
       obtain ⟨-, rfl⟩ := require_ok h5
       obtain ⟨_, _, a4, b4, h7, h8, rfl⟩ := Update.bind_ok h6
@@ -283,7 +284,7 @@ theorem body_spec {s s₂ : State} {cid : ContractId} {t : TestToken} {ch : Choi
       · obtain ⟨_, _, a7, b7, hcr, hp', rfl⟩ := Update.bind_ok h12
         obtain ⟨-, rfl, rfl⟩ := Update.pure_ok hp'
         obtain ⟨rfl, -⟩ := Update.create_ok hcr
-        refine ⟨State.wf_add hwf₂ _, fun P _ => ?_, fun cid' o' h => ?_⟩
+        refine ⟨State.wf_add hwf₂ _, fun P => ?_, fun cid' o' h => ?_⟩
         · rw [State.sumBy_add, hbal₂]
           simp only [weightDelta, weightOf, holdingView?, transferHoldingView]
           split <;> grind
@@ -293,7 +294,7 @@ theorem body_spec {s s₂ : State} {cid : ContractId} {t : TestToken} {ch : Choi
       · obtain ⟨_, _, a7, b7, hcr, hp', rfl⟩ := Update.bind_ok h12
         obtain ⟨-, rfl, rfl⟩ := Update.pure_ok hp'
         obtain ⟨rfl, rfl, rfl, -⟩ := Update.create_ok hcr
-        refine ⟨State.wf_add hwf₂ _, fun P _ => ?_, fun cid' o' h => ?_⟩
+        refine ⟨State.wf_add hwf₂ _, fun P => ?_, fun cid' o' h => ?_⟩
         · rw [State.sumBy_add, hbal₂]
           simp only [weightDelta, weightOf, holdingView?, transferHoldingView]
           split <;> grind
@@ -301,7 +302,7 @@ theorem body_spec {s s₂ : State} {cid : ContractId} {t : TestToken} {ch : Choi
           · exact Or.inl (consumeHoldingAmount_lookup h11 h')
           · cases h'
             right
-            refine ⟨?_, expectedAdmin, rfl⟩
+            refine ⟨?_, by simp only [beq_iff_eq] at hadm; rw [hexp, hadm]⟩
             rw [has]
             simp [nodesOf_append, Action.nodes, Action.nodes.nodesOf]
     | _ => simp [Choice.body] at hb
@@ -322,30 +323,18 @@ theorem applyCommit_weight (P : Party → InstrumentId → Bool) {s s' : State}
     · cases hc
     cases hc
     exact ⟨State.wf_add hwf t, by simp only [State.sumBy_add, weightDelta]⟩
-  | fetch cid actors =>
-    simp only [applyCommit, exec1] at hc
-    split at hc
-    · cases hc
-    split at hc
-    · cases hc
-    split at hc
-    · cases hc
-    cases hc
-    exact ⟨hwf, by simp only [weightDelta]; grind⟩
-  | archive cid actors =>
+  | archive cid =>
     simp only [applyCommit, exec1] at hc
     split at hc
     · cases hc
     rename_i t hl
     split at hc
     · cases hc
-    split at hc
-    · cases hc
     cases hc
     refine ⟨State.wf_remove hwf cid, ?_⟩
     simp only [State.sumBy_remove _ hwf hl, weightDelta, hl]
     grind
-  | exercise cid ch actors =>
+  | exercise cid ch =>
     simp only [applyCommit, exec1] at hc
     split at hc
     · cases hc
@@ -358,7 +347,7 @@ theorem applyCommit_weight (P : Party → InstrumentId → Bool) {s s' : State}
     · cases hc
     rename_i hb
     cases hc
-    exact ⟨(body_spec hwf hl hb).1, (body_spec hwf hl hb).2.1 P actors⟩
+    exact ⟨(body_spec hwf hl hb).1, (body_spec hwf hl hb).2.1 P⟩
 
 /-- Every reachable state is well formed. -/
 theorem reachable_wf {s : State} (h : Reachable TestToken Choice s) : s.WF := by

@@ -10,9 +10,10 @@ there. This property closes the gap, over the history of the ledger.
 
 **The property: `offer_consent`.** Every active `TokenTransferOffer` was
 created by a commit that its sender submitted, and that commit named exactly
-the offer's transfer: either it created the offer directly, or it instructed
-that transfer through the factory (`TransferFactory_Transfer`), which checked
-the deadlines at that time.
+the offer's transfer: either it created the offer directly, which only the
+instrument admin can do for its own offer, or it instructed that transfer
+through the factory (`TransferFactory_Transfer`, expecting the instrument
+admin), which checked the deadlines at that time.
 
 Together with `ownership`: whenever someone else's commit lowers `p`'s
 balance, it accepts an offer whose transfer (receiver, amount, instrument)
@@ -29,14 +30,16 @@ Spec: cf-docs/docs-main/overview/reference/ledger-model-detailed.mdx:L61-L68 -/
 def Creates (tx : Action) (cid : ContractId) (t : TestToken) : Prop :=
   Action.create cid t ∈ tx.nodes
 
-/-- The command names the transfer `transfer` and the sender's consent to it:
-it is a direct create of the offer for it, or the factory choice instructing
-it.
+/-- The command names the transfer `transfer`: it is a direct create of the
+offer for it, which only the instrument admin can submit, as the offer's
+sender; or the factory choice instructing it, on some `TokenRules` contract,
+expecting the transfer's instrument admin.
 Model: the two ways a commit can ask for an offer -/
 def NamesTransfer (cmd : Cmd) (transfer : Transfer) : Prop :=
-  cmd = .create (.tokenTransferOffer { transfer }) ∨
-  ∃ rulesCid expectedAdmin actors,
-    cmd = .exercise rulesCid (.TransferFactory_Transfer expectedAdmin transfer) actors
+  (cmd = .create (.tokenTransferOffer { transfer }) ∧
+    transfer.sender = transfer.instrumentId.admin) ∨
+  ∃ rulesCid,
+    cmd = .exercise rulesCid (.TransferFactory_Transfer transfer.instrumentId.admin transfer)
 
 /-! ### Proof -/
 
@@ -65,27 +68,26 @@ theorem step_offer {s s' : State} {c : Commit TestToken Choice} {tx : Action}
     rcases State.lookup_add hl with hl' | ⟨rfl, rfl⟩
     · exact Or.inl hl'
     · right
-      refine ⟨by simp [Creates, Action.nodes], ?_, Or.inl rfl⟩
-      exact (single (mem_of_subset hauth (by
-        simp [Template.signatories, TestToken.signatories]))).symm
-  | fetch cid' actors =>
-    obtain rfl := exec1_fetch_run hc
-    exact Or.inl hl
-  | archive cid' actors =>
+      have hs : o.transfer.sender = r := single (mem_of_subset hauth (by
+        simp [Template.signatories, TestToken.signatories]))
+      have ha : o.transfer.instrumentId.admin = r := single (mem_of_subset hauth (by
+        simp [Template.signatories, TestToken.signatories]))
+      exact ⟨by simp [Creates, Action.nodes], hs.symm, Or.inl ⟨rfl, hs.trans ha.symm⟩⟩
+  | archive cid' =>
     obtain rfl := exec1_archive_run hc
     exact Or.inl (State.lookup_remove hl)
-  | exercise cid' ch actors =>
-    obtain ⟨t', hl₁, hsame, hauth⟩ := exec1_exercise_ok hc
+  | exercise cid' ch =>
+    obtain ⟨t', hl₁, hauth⟩ := exec1_exercise_ok hc
     obtain ⟨t, as, hl₀, hb, rfl⟩ := exec1_exercise_run hc
     obtain rfl : t = t' := Option.some.inj (hl₀.symm.trans hl₁)
-    rcases (body_spec hwf hl₀ hb).2.2 cid o hl with h | ⟨hcr, ea, rfl⟩
+    rcases (body_spec hwf hl₀ hb).2.2 cid o hl with h | ⟨hcr, rfl⟩
     · exact Or.inl h
     · right
-      refine ⟨(creates_exercise_iff).2 hcr, ?_, Or.inr ⟨cid', ea, actors, rfl⟩⟩
+      refine ⟨(creates_exercise_iff).2 hcr, ?_, Or.inr ⟨cid', rfl⟩⟩
       cases t with
       | tokenRules _ =>
-        exact (single (mem_of_subset hauth (mem_of_sameParties hsame (by
-          simp [Choices.controllers, Choice.controllers])))).symm
+        exact (single (mem_of_subset hauth (by
+          simp [Choices.controllers, Choice.controllers]))).symm
       | _ => simp [Choices.body, Choice.body] at hb
 
 /-- Every state of a run is well formed. -/

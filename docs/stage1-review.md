@@ -11,7 +11,7 @@ are in [stage1-ownership.md](stage1-ownership.md).
 |---|---|
 | The ported Daml Script tests pass on the stripped-down module | Yes. `daml/stage1/`: 14 ported tests, plus one findings test. The module was reviewed at `089de67` |
 | Ownership is proved for all its transfer choices | Yes, for all six choices: `ownership`, plus `total_supply` and `offer_consent` |
-| The Lean test runs through the transfer | Yes. `tests/SpliceLeanTests/Stage1.lean` (57 `#guard`s): the admin mints and transfers to alice; alice sends bob 10; bob accepts, and the holding changes owner. Every ported Daml test has a Lean counterpart |
+| The Lean test runs through the transfer | Yes. `tests/SpliceLeanTests/Stage1.lean` (56 `#guard`s): the admin mints and transfers to alice; alice sends bob 10; bob accepts, and the holding changes owner. Every ported Daml test has a Lean counterpart |
 | The journal says what to change before Stage 2 | Yes, below and in the journal |
 
 ## The three properties (pinned, proved)
@@ -23,8 +23,15 @@ All three are proved without `sorry`. Their axioms are
 | Property | File | In words |
 |---|---|---|
 | `ownership` | `Stage1/Ownership.lean` | In a commit by someone else, `p`'s balance of an instrument is unchanged, unless the requester accepts an offer `p` sent them; then it falls by exactly the offered amount |
-| `offer_consent` | `Stage1/Consent.lean` | Every active offer was created by a commit its sender submitted, whose command named exactly the offer's transfer (a direct create, or `TransferFactory_Transfer`) |
-| `total_supply` | `Stage1/Supply.lean` | An instrument's supply changes only through a root create or archive of a holding of it, submitted by the instrument admin, and then by exactly that amount. No choice changes supply |
+| `offer_consent` | `Stage1/Consent.lean` | Every active offer was created by a commit its sender submitted, whose command named exactly the offer's transfer: a direct create (only by the admin, for its own offer), or `TransferFactory_Transfer` expecting the instrument admin |
+| `total_supply` | `Stage1/Supply.lean` | An instrument's supply changes only through a root create or archive of a holding of it owned by the instrument admin, submitted by that admin, and then by exactly that amount. No choice changes supply |
+
+**Revision proposed after this review was written** (see
+[stage1-ownership.md](stage1-ownership.md), "Commands without actors"):
+commands no longer name actors, as in the Ledger API, so the three
+statements lose their `actors` existentials and say more (the rows above
+already describe the revised versions). The pins were updated with the
+revision, to keep the gate green; they await approval.
 
 Together: your balance falls without you submitting only through an offer
 whose exact terms you submitted earlier, and only the admin can mint or burn.
@@ -82,7 +89,9 @@ the target packages are vetted, and for single-requester commits.
    not arise here. Under D8 it depends on which implementations of `Holding`
    are vetted.
 3. **Minting needs two parties.** With single-requester commits (D9), only
-   the admin can mint, and only to itself; tokens reach others by transfer.
+   the admin can mint or burn, and only its own holdings; tokens reach others
+   by transfer. Likewise only the admin can create an offer directly, as its
+   sender; everyone else goes through `TransferFactory_Transfer`.
 
 ## Retrospective
 
@@ -139,6 +148,7 @@ the target packages are vetted, and for single-requester commits.
 
 ## Decisions requested
 
+- Approve the revised statements (commands without actors) and their pins.
 - Approve the end of Stage 1.
 - The vetting state for Stage 2 (item 1).
 - Whether to do items 2 and 3 before starting Stage 2 (recommended), and when

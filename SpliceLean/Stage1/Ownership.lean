@@ -71,7 +71,7 @@ theorem ownership (p : Party) (i : InstrumentId) {s s' : State}
     (hs : Reachable TestToken Choice s) (hc : applyCommit s c = .ok (s', tx))
     (hp : c.requester ≠ p) :
     balance p i s' = balance p i s ∨
-    ∃ cid actors o, c.cmd = .exercise cid .TransferInstruction_Accept actors ∧
+    ∃ cid o, c.cmd = .exercise cid .TransferInstruction_Accept ∧
       s.lookup cid = some (.tokenTransferOffer o) ∧
       o.transfer.sender = p ∧ o.transfer.receiver = c.requester ∧ o.transfer.instrumentId = i ∧
       balance p i s' = balance p i s - o.transfer.amount := by
@@ -80,13 +80,13 @@ theorem ownership (p : Party) (i : InstrumentId) {s s' : State}
   simp only at hp hbal ⊢
   -- `p`'s balance moves only by `balanceDelta`; show it is zero, except for Accept.
   suffices h : balanceDelta s p i cmd = 0 ∨
-      ∃ cid actors o, cmd = .exercise cid .TransferInstruction_Accept actors ∧
+      ∃ cid o, cmd = .exercise cid .TransferInstruction_Accept ∧
         s.lookup cid = some (.tokenTransferOffer o) ∧
         o.transfer.sender = p ∧ o.transfer.receiver = r ∧ o.transfer.instrumentId = i ∧
         balanceDelta s p i cmd = -o.transfer.amount by
-    rcases h with h | ⟨cid, actors, o, h1, h2, h3, h4, h5, h6⟩
+    rcases h with h | ⟨cid, o, h1, h2, h3, h4, h5, h6⟩
     · left; rw [hbal, h]; grind
-    · right; exact ⟨cid, actors, o, h1, h2, h3, h4, h5, by rw [hbal, h6]; grind⟩
+    · right; exact ⟨cid, o, h1, h2, h3, h4, h5, by rw [hbal, h6]; grind⟩
   simp only [applyCommit] at hc
   have single : ∀ {x : Party}, x ∈ [r] → x = r := by simp
   cases cmd with
@@ -96,15 +96,14 @@ theorem ownership (p : Party) (i : InstrumentId) {s s' : State}
     simp only [balanceDelta]
     apply Classical.byContradiction; intro hne
     exact hp (single (mem_of_subset hauth (mem_signatories_of_amountOf hne))).symm
-  | fetch cid actors => left; simp [balanceDelta]
-  | archive cid actors =>
+  | archive cid =>
     left
-    obtain ⟨t, hl, hsame, hauth⟩ := exec1_archive_ok hc
+    obtain ⟨t, hl, hauth⟩ := exec1_archive_ok hc
     simp only [balanceDelta, hl]
     apply Classical.byContradiction; intro hne
     have hsig := mem_signatories_of_amountOf (p := p) (i := i) (t := t) (by grind)
-    exact hp (single (mem_of_subset hauth (mem_of_sameParties hsame hsig))).symm
-  | exercise cid ch actors =>
+    exact hp (single (mem_of_subset hauth hsig)).symm
+  | exercise cid ch =>
     cases ch with
     | TransferFactory_PublicFetch => left; simp [balanceDelta]
     | TransferInstruction_Update => left; simp [balanceDelta]
@@ -118,17 +117,16 @@ theorem ownership (p : Party) (i : InstrumentId) {s s' : State}
       split
       all_goals (try simp only [amountOf, holdingView?, transferHoldingView]); all_goals (try grind)
     | TransferInstruction_Accept =>
-      obtain ⟨t, hl, hsame, hauth⟩ := exec1_exercise_ok hc
+      obtain ⟨t, hl, hauth⟩ := exec1_exercise_ok hc
       cases t with
       | tokenTransferOffer o =>
-        -- The actors are the receiver, and only `r` authorizes: the receiver is `r`.
+        -- The controller is the receiver, and only `r` authorizes: the receiver is `r`.
         have hrecv : o.transfer.receiver = r :=
-          single (mem_of_subset hauth (mem_of_sameParties hsame (by
-            simp [Choices.controllers, Choice.controllers])))
+          single (mem_of_subset hauth (by simp [Choices.controllers, Choice.controllers]))
         have hnr : ¬ (o.transfer.receiver = p) := by rw [hrecv]; exact hp
         by_cases hsp : o.transfer.sender = p ∧ o.transfer.instrumentId = i
         · right
-          refine ⟨cid, actors, o, rfl, hl, hsp.1, hrecv, hsp.2, ?_⟩
+          refine ⟨cid, o, rfl, hl, hsp.1, hrecv, hsp.2, ?_⟩
           simp only [balanceDelta, hl, amountOf, holdingView?, transferHoldingView]
           simp only [hsp.1, hsp.2, hnr, and_self, ite_true, false_and, ite_false]
           grind

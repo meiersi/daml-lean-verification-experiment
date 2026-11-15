@@ -54,15 +54,15 @@ def adminMint (amount : Daml.Decimal) : Commit TestToken Choice :=
 -- `ensure`: no non-positive amounts.
 #guard errorOf (run [⟨admin, 0, .create (tokenOf admin 0)⟩]) == some "template precondition violated"
 
--- The admin can archive its own token; bob cannot, whatever actors he names.
-#guard match run [adminMint 1000, ⟨admin, 0, .archive 0 [admin]⟩] with
+-- The admin can archive its own token; bob cannot (the actors of an archive
+-- are the signatories, which bob's commit does not authorize).
+#guard match run [adminMint 1000, ⟨admin, 0, .archive 0⟩] with
   | .ok s => s.active.isEmpty
   | .error _ => false
-#guard errorOf (run [adminMint 1000, ⟨bob, 0, .archive 0 [bob]⟩]) == some "actors are not the controllers"
-#guard errorOf (run [adminMint 1000, ⟨bob, 0, .archive 0 [admin]⟩]) == some "missing authorization (archive)"
+#guard errorOf (run [adminMint 1000, ⟨bob, 0, .archive 0⟩]) == some "missing authorization (archive)"
 
 -- No double spend: an archived token cannot be archived again (in a later commit).
-#guard errorOf (run [adminMint 1000, ⟨admin, 0, .archive 0 [admin]⟩, ⟨admin, 0, .archive 0 [admin]⟩])
+#guard errorOf (run [adminMint 1000, ⟨admin, 0, .archive 0⟩, ⟨admin, 0, .archive 0⟩])
   == some "contract not active"
 
 /-! ## The definitions of the proposed statement, on real transitions -/
@@ -82,8 +82,8 @@ def checkDelta (before : List (Commit TestToken Choice)) (c : Commit TestToken C
 #guard checkDelta [adminMint 1000] (adminMint 5) [admin, alice]
 
 -- Burning: the admin archives its token.
-#guard checkDelta [adminMint 1000] ⟨admin, 0, .archive 0 [admin]⟩ [admin, alice]
-#guard match run [adminMint 1000, ⟨admin, 0, .archive 0 [admin]⟩] with
+#guard checkDelta [adminMint 1000] ⟨admin, 0, .archive 0⟩ [admin, alice]
+#guard match run [adminMint 1000, ⟨admin, 0, .archive 0⟩] with
   | .ok s => balance admin instrId s == 0
   | .error _ => false
 
@@ -93,17 +93,17 @@ def rules : TestToken := .tokenRules ⟨admin⟩
 def createRules : Commit TestToken Choice := ⟨admin, 0, .create rules⟩
 
 -- Anyone can fetch the factory's view, as its actor; nothing changes.
-#guard match run [createRules, ⟨bob, 0, .exercise 0 (.TransferFactory_PublicFetch admin bob) [bob]⟩] with
+#guard match run [createRules, ⟨bob, 0, .exercise 0 (.TransferFactory_PublicFetch admin bob)⟩] with
   | .ok s => s.lookup 0 == some rules
   | .error _ => false
 #guard checkDelta [createRules, adminMint 1000]
-  ⟨bob, 0, .exercise 0 (.TransferFactory_PublicFetch admin bob) [bob]⟩ [admin, bob]
+  ⟨bob, 0, .exercise 0 (.TransferFactory_PublicFetch admin bob)⟩ [admin, bob]
 -- The actor must be the submitter (its authority is needed).
-#guard errorOf (run [createRules, ⟨bob, 0, .exercise 0 (.TransferFactory_PublicFetch admin alice) [alice]⟩])
+#guard errorOf (run [createRules, ⟨bob, 0, .exercise 0 (.TransferFactory_PublicFetch admin alice)⟩])
   == some "missing authorization (exercise)"
--- On a token it is a wrongly typed exercise.
-#guard errorOf (run [adminMint 1000, ⟨admin, 0, .exercise 0 (.TransferFactory_PublicFetch admin admin) [admin]⟩])
-  == some "actors are not the controllers"
+-- On a token it is a wrongly typed exercise: the model gives it no controllers.
+#guard errorOf (run [adminMint 1000, ⟨admin, 0, .exercise 0 (.TransferFactory_PublicFetch admin admin)⟩])
+  == some "no controllers"
 
 /-! ## `TransferInstruction_Withdraw` -/
 
@@ -118,49 +118,54 @@ def createAdminOffer : Commit TestToken Choice := ⟨admin, 0, .create (adminOff
   | .ok s => balance admin instrId s == 10 && balance bob instrId s == 0
   | .error _ => false
 -- The sender withdraws: the offer becomes an unlocked token of the sender's.
-#guard match run [createAdminOffer, ⟨admin, 0, .exercise 0 .TransferInstruction_Withdraw [admin]⟩] with
+#guard match run [createAdminOffer, ⟨admin, 0, .exercise 0 .TransferInstruction_Withdraw⟩] with
   | .ok s => s.lookup 0 == none && s.lookup 1 == some (tokenOf admin 10)
   | .error _ => false
-#guard checkDelta [createAdminOffer] ⟨admin, 0, .exercise 0 .TransferInstruction_Withdraw [admin]⟩ [admin, bob]
+#guard checkDelta [createAdminOffer] ⟨admin, 0, .exercise 0 .TransferInstruction_Withdraw⟩ [admin, bob]
 -- Only the sender can withdraw.
-#guard errorOf (run [createAdminOffer, ⟨bob, 0, .exercise 0 .TransferInstruction_Withdraw [bob]⟩])
-  == some "actors are not the controllers"
-#guard errorOf (run [createAdminOffer, ⟨bob, 0, .exercise 0 .TransferInstruction_Withdraw [admin]⟩])
+#guard errorOf (run [createAdminOffer, ⟨bob, 0, .exercise 0 .TransferInstruction_Withdraw⟩])
   == some "missing authorization (exercise)"
 
 /-! ## `TransferInstruction_Reject` -/
 
 -- The receiver rejects: the offer becomes an unlocked token of the sender's.
-#guard match run [createAdminOffer, ⟨bob, 0, .exercise 0 .TransferInstruction_Reject [bob]⟩] with
+#guard match run [createAdminOffer, ⟨bob, 0, .exercise 0 .TransferInstruction_Reject⟩] with
   | .ok s => s.lookup 0 == none && s.lookup 1 == some (tokenOf admin 10)
   | .error _ => false
-#guard checkDelta [createAdminOffer] ⟨bob, 0, .exercise 0 .TransferInstruction_Reject [bob]⟩ [admin, bob]
+#guard checkDelta [createAdminOffer] ⟨bob, 0, .exercise 0 .TransferInstruction_Reject⟩ [admin, bob]
 -- Only the receiver can reject.
-#guard errorOf (run [createAdminOffer, ⟨admin, 0, .exercise 0 .TransferInstruction_Reject [admin]⟩])
-  == some "actors are not the controllers"
+#guard errorOf (run [createAdminOffer, ⟨admin, 0, .exercise 0 .TransferInstruction_Reject⟩])
+  == some "missing authorization (exercise)"
 
 /-! ## `TransferInstruction_Accept` -/
 
 -- The receiver accepts: bob gets the offered 10, the admin's balance drops
 -- by 10, in a commit the admin did not submit.
-#guard match run [createAdminOffer, ⟨bob, 0, .exercise 0 .TransferInstruction_Accept [bob]⟩] with
+#guard match run [createAdminOffer, ⟨bob, 0, .exercise 0 .TransferInstruction_Accept⟩] with
   | .ok s => s.lookup 0 == none && s.lookup 1 == some (tokenOf bob 10) &&
       balance admin instrId s == 0 && balance bob instrId s == 10
   | .error _ => false
-#guard checkDelta [createAdminOffer] ⟨bob, 0, .exercise 0 .TransferInstruction_Accept [bob]⟩ [admin, bob, alice]
+#guard checkDelta [createAdminOffer] ⟨bob, 0, .exercise 0 .TransferInstruction_Accept⟩ [admin, bob, alice]
+-- The command names no actors: the transaction's actors are the choice's
+-- controllers, here the receiver.
+#guard match run [createAdminOffer] with
+  | .ok s => match Ledger.applyCommit s (⟨bob, 0, .exercise 0 .TransferInstruction_Accept⟩ : Commit TestToken Choice) with
+    | .ok (_, .exercise _ _ _ actors _ _) => actors == [bob]
+    | _ => false
+  | .error _ => false
 -- Only the receiver can accept.
-#guard errorOf (run [createAdminOffer, ⟨alice, 0, .exercise 0 .TransferInstruction_Accept [alice]⟩])
-  == some "actors are not the controllers"
+#guard errorOf (run [createAdminOffer, ⟨alice, 0, .exercise 0 .TransferInstruction_Accept⟩])
+  == some "missing authorization (exercise)"
 -- No deadline check (left out of the statement, as decided): accepting at
 -- ledger time 1000, after `executeBefore` = 100, succeeds.
-#guard match run [createAdminOffer, ⟨bob, 1000, .exercise 0 .TransferInstruction_Accept [bob]⟩] with
+#guard match run [createAdminOffer, ⟨bob, 1000, .exercise 0 .TransferInstruction_Accept⟩] with
   | .ok s => balance bob instrId s == 10
   | .error _ => false
 
 /-! ## `TransferInstruction_Update` -/
 
 -- Always fails, even with the right controller.
-#guard errorOf (run [createAdminOffer, ⟨admin, 0, .exercise 0 (.TransferInstruction_Update []) [admin]⟩])
+#guard errorOf (run [createAdminOffer, ⟨admin, 0, .exercise 0 (.TransferInstruction_Update [])⟩])
   == some "V1.TransferInstruction_Update: not supported by TokenTransferOffer"
 
 /-! ## `TransferFactory_Transfer`, and the happy path of a transfer
@@ -178,14 +183,14 @@ def transferSpec (sender receiver : Daml.Party) (amount : Daml.Decimal) (inputs 
   ⟨sender, receiver, amount, instrId, 0, 100, inputs⟩
 
 def transferCmd (sender : Daml.Party) (t : Transfer) : Commit TestToken Choice :=
-  ⟨sender, now, .exercise 0 (.TransferFactory_Transfer admin t) [sender]⟩
+  ⟨sender, now, .exercise 0 (.TransferFactory_Transfer admin t)⟩
 
 /-- `setupTest`: rules (id 0); the admin's 1000 (id 1); its transfer to alice
 (the offer is id 2); alice accepts (her token is id 3). -/
 def setup : List (Commit TestToken Choice) :=
   [ createRules, adminMint 1000,
     transferCmd admin (transferSpec admin alice 1000 [.TokenCid 1]),
-    ⟨alice, now, .exercise 2 .TransferInstruction_Accept [alice]⟩ ]
+    ⟨alice, now, .exercise 2 .TransferInstruction_Accept⟩ ]
 
 #guard match run setup with
   | .ok s => balance alice instrId s == 1000 && balance admin instrId s == 0 &&
@@ -202,20 +207,20 @@ def transferV1 : Transfer := transferSpec alice bob 10 [.TokenCid 3]
       s.lookup 5 == some (.tokenTransferOffer ⟨transferV1⟩) &&
       balance alice instrId s == 1000 && balance bob instrId s == 0
   | .error _ => false
-#guard match run (setup ++ [transferCmd alice transferV1, ⟨bob, now, .exercise 5 .TransferInstruction_Accept [bob]⟩]) with
+#guard match run (setup ++ [transferCmd alice transferV1, ⟨bob, now, .exercise 5 .TransferInstruction_Accept⟩]) with
   | .ok s => s.lookup 6 == some (tokenOf bob 10) &&
       balance alice instrId s == 990 && balance bob instrId s == 10
   | .error _ => false
 -- Every step of the way, balances change by exactly `balanceDelta`.
 #guard checkDelta setup (transferCmd alice transferV1) [admin, alice, bob]
 #guard checkDelta (setup ++ [transferCmd alice transferV1])
-  ⟨bob, now, .exercise 5 .TransferInstruction_Accept [bob]⟩ [admin, alice, bob]
+  ⟨bob, now, .exercise 5 .TransferInstruction_Accept⟩ [admin, alice, bob]
 
 -- test_transfer_RejectV1 and test_transfer_WithdrawV1: alice gets 10 back.
-#guard match run (setup ++ [transferCmd alice transferV1, ⟨bob, now, .exercise 5 .TransferInstruction_Reject [bob]⟩]) with
+#guard match run (setup ++ [transferCmd alice transferV1, ⟨bob, now, .exercise 5 .TransferInstruction_Reject⟩]) with
   | .ok s => balance alice instrId s == 1000 && balance bob instrId s == 0
   | .error _ => false
-#guard match run (setup ++ [transferCmd alice transferV1, ⟨alice, now, .exercise 5 .TransferInstruction_Withdraw [alice]⟩]) with
+#guard match run (setup ++ [transferCmd alice transferV1, ⟨alice, now, .exercise 5 .TransferInstruction_Withdraw⟩]) with
   | .ok s => balance alice instrId s == 1000 && (s.lookup 6 == some (tokenOf alice 10))
   | .error _ => false
 
@@ -254,7 +259,7 @@ def transferError (t : Transfer) : Option Daml.Text := errorOf (run (setup ++ [t
 #guard transferError { transferV1 with executeBefore := 50 }
   == some "Ledger time is at or past deadline 'Transfer.executeBefore'"
 -- Only the sender can instruct; a duplicate input fails (archived on first use).
-#guard errorOf (run (setup ++ [⟨bob, now, .exercise 0 (.TransferFactory_Transfer admin transferV1) [alice]⟩]))
+#guard errorOf (run (setup ++ [⟨bob, now, .exercise 0 (.TransferFactory_Transfer admin transferV1)⟩]))
   == some "missing authorization (exercise)"
 #guard transferError { transferV1 with inputHoldingCids := [.TokenCid 3, .TokenCid 3] } == some "contract not active"
 
@@ -271,9 +276,9 @@ def supplyAfter (cs : List (Commit TestToken Choice)) : Option Daml.Decimal :=
 #guard supplyAfter setup == some 1000
 #guard supplyAfter (setup ++ [transferCmd alice transferV1]) == some 1000
 #guard supplyAfter (setup ++ [transferCmd alice transferV1,
-  ⟨bob, now, .exercise 5 .TransferInstruction_Accept [bob]⟩]) == some 1000
+  ⟨bob, now, .exercise 5 .TransferInstruction_Accept⟩]) == some 1000
 -- Burning: the admin archives its own token.
-#guard supplyAfter [adminMint 1000, ⟨admin, 0, .archive 0 [admin]⟩] == some 0
+#guard supplyAfter [adminMint 1000, ⟨admin, 0, .archive 0⟩] == some 0
 -- Another instrument is unaffected.
 #guard match run setup with
   | .ok s => supply ⟨admin, "X2"⟩ s == 0

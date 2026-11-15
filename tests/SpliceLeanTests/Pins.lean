@@ -36,8 +36,8 @@ info: Stage1.ownership : ∀ (p : Daml.Party) (i : Stage1.InstrumentId) {s s' : 
     Ledger.applyCommit s c = Except.ok (s', tx) →
       c.requester ≠ p →
         Stage1.balance p i s' = Stage1.balance p i s ∨
-          ∃ cid actors o,
-            c.cmd = Ledger.Cmd.exercise cid Stage1.Choice.TransferInstruction_Accept actors ∧
+          ∃ cid o,
+            c.cmd = Ledger.Cmd.exercise cid Stage1.Choice.TransferInstruction_Accept ∧
               Ledger.State.lookup s cid = some (Stage1.TestToken.tokenTransferOffer o) ∧
                 o.transfer.sender = p ∧
                   o.transfer.receiver = c.requester ∧
@@ -107,10 +107,16 @@ info: Stage1.total_supply : ∀ (i : Stage1.InstrumentId) {s s' : Stage1.State}
     Ledger.applyCommit s c = Except.ok (s', tx) →
       Stage1.supply i s' = Stage1.supply i s ∨
         c.requester = i.admin ∧
-          ((∃ t, c.cmd = Ledger.Cmd.create t ∧ Stage1.supply i s' = Stage1.supply i s + Stage1.supplyOf i t) ∨
-            ∃ cid actors t,
-              c.cmd = Ledger.Cmd.archive cid actors ∧
-                Ledger.State.lookup s cid = some t ∧ Stage1.supply i s' = Stage1.supply i s - Stage1.supplyOf i t)
+          ∃ h,
+            h.instrumentId = i ∧
+              h.owner = i.admin ∧
+                ((∃ t,
+                    c.cmd = Ledger.Cmd.create t ∧
+                      Stage1.holdingView? t = some h ∧ Stage1.supply i s' = Stage1.supply i s + h.amount) ∨
+                  ∃ cid t,
+                    c.cmd = Ledger.Cmd.archive cid ∧
+                      Ledger.State.lookup s cid = some t ∧
+                        Stage1.holdingView? t = some h ∧ Stage1.supply i s' = Stage1.supply i s - h.amount)
 -/
 #guard_msgs in
 #check @Stage1.total_supply
@@ -170,9 +176,10 @@ fun tx cid t => Ledger.Action.create cid t ∈ Ledger.Action.nodes tx
 /--
 info: def Stage1.NamesTransfer : Stage1.Cmd → Stage1.Transfer → Prop :=
 fun cmd transfer =>
-  cmd = Ledger.Cmd.create (Stage1.TestToken.tokenTransferOffer { transfer := transfer }) ∨
-    ∃ rulesCid expectedAdmin actors,
-      cmd = Ledger.Cmd.exercise rulesCid (Stage1.Choice.TransferFactory_Transfer expectedAdmin transfer) actors
+  cmd = Ledger.Cmd.create (Stage1.TestToken.tokenTransferOffer { transfer := transfer }) ∧
+      transfer.sender = transfer.instrumentId.admin ∨
+    ∃ rulesCid,
+      cmd = Ledger.Cmd.exercise rulesCid (Stage1.Choice.TransferFactory_Transfer transfer.instrumentId.admin transfer)
 -/
 #guard_msgs in
 #print Stage1.NamesTransfer

@@ -30,8 +30,8 @@ single root `Action`, LM "Actions") or fails. It checks:
   consuming exercise archives its contract before its consequences run (LM
   "Execution order": a node executes before its consequences);
 * *conformance* (LM "Conformance"): creates satisfy `ensure`; an exercise has
-  the choice's controllers as actors and, as consequences, exactly what the
-  mirrored body does;
+  the choice's controllers as actors (the command does not name them, as in
+  the Ledger API) and, as consequences, exactly what the mirrored body does;
 * *authorization* (LM "Well-authorization"): the required authorizers of every
   node are in its authorization context, which is the requester at the root
   and the actors plus the input contract's signatories below an exercise.
@@ -214,14 +214,17 @@ class Choices (T Ch : Type) where
   consuming : Ch → Bool
   body : ContractId → T → Ch → Update T Ch Unit
 
-/-- The command of a commit: the root action to perform. An exercise names its
-choice; its consequences are computed by the mirrored code.
-Spec: canton/community/daml-lf/spec/transaction.rst -/
+/-- The command of a commit: the root action to perform, as in the Ledger
+API's `Command`. An exercise names the contract and the choice (with its
+argument) and nothing else: its actors are not part of the command, but are
+computed as the choice's controllers (for `Archive`, the signatories). Its
+consequences are computed by the mirrored code. The Ledger API has no fetch
+command.
+Spec: canton/community/ledger-api-proto/src/main/protobuf/com/daml/ledger/api/v2/commands.proto:L18-L63 -/
 inductive Cmd (T Ch : Type) where
   | create (c : T)
-  | fetch (cid : ContractId) (actors : List Party)
-  | archive (cid : ContractId) (actors : List Party)
-  | exercise (cid : ContractId) (ch : Ch) (actors : List Party)
+  | archive (cid : ContractId)
+  | exercise (cid : ContractId) (ch : Ch)
   deriving Repr
 
 section Exec
@@ -239,26 +242,20 @@ def exec1 (e : Env) (s : State T) : Cmd T Ch → Except Text (State T × Action 
     if !authorized (Template.signatories c) e.authorizers then .error "missing authorization (create)"
     else if !Template.ensure c then .error "template precondition violated"
     else let (cid, s') := s.add c; .ok (s', .create cid c)
-  | .fetch cid actors =>
+  | .archive cid =>
     match s.lookup cid with
     | none => .error "contract not active"
     | some c =>
-      if !authorized actors e.authorizers then .error "missing authorization (fetch)"
-      else if !subset actors (stakeholders c) then .error "fetch by non-stakeholder"
-      else .ok (s, .fetch cid c actors)
-  | .archive cid actors =>
-    match s.lookup cid with
-    | none => .error "contract not active"
-    | some c =>
-      if !sameParties actors (Template.signatories c) then .error "actors are not the controllers"
-      else if !authorized actors e.authorizers then .error "missing authorization (archive)"
+      let actors := Template.signatories c
+      if !authorized actors e.authorizers then .error "missing authorization (archive)"
       else .ok (s.remove cid, .exercise cid c .archive actors true [])
-  | .exercise cid ch actors =>
+  | .exercise cid ch =>
     match s.lookup cid with
     | none => .error "contract not active"
     | some c =>
-      if !sameParties actors (Choices.controllers c ch) then .error "actors are not the controllers"
-      else if !authorized actors e.authorizers then .error "missing authorization (exercise)"
+      let actors := Choices.controllers c ch
+      if actors.isEmpty then .error "no controllers"
+      else if !subset actors e.authorizers then .error "missing authorization (exercise)"
       else
         let s₁ := if Choices.consuming (T := T) ch then s.remove cid else s
         match Choices.body cid c ch ⟨actors ++ Template.signatories c, e.now⟩ s₁ with

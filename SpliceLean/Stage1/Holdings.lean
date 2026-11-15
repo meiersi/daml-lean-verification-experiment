@@ -41,40 +41,38 @@ runs in: by cases on the command and the choice.
 
 * create: plus the created holding's amount;
 * archive: minus the archived holding's amount;
-* fetch: nothing;
 * exercise: per choice, one clause each, as agreed
   (docs/stage1-ownership.md): what the choice creates minus what it consumes.
 
 Model: the reviewed balance-change characterisation (docs/stage1-ownership.md) -/
 def balanceDelta (s : State) (q : Party) (i : InstrumentId) : Cmd → Decimal
   | .create t => amountOf q i t
-  | .archive cid _ =>
+  | .archive cid =>
     match s.lookup cid with
     | some t => -amountOf q i t
     | none => 0
-  | .fetch .. => 0
-  | .exercise _ (.TransferFactory_PublicFetch ..) _ => 0
-  | .exercise cid .TransferInstruction_Withdraw _ =>
+  | .exercise _ (.TransferFactory_PublicFetch ..) => 0
+  | .exercise cid .TransferInstruction_Withdraw =>
     match s.lookup cid with
     | some (.tokenTransferOffer o) =>
       amountOf q i (.token { holding := { transferHoldingView o.transfer with lock := none } })
         - amountOf q i (.tokenTransferOffer o)
     | _ => 0
-  | .exercise cid .TransferInstruction_Reject _ =>
+  | .exercise cid .TransferInstruction_Reject =>
     match s.lookup cid with
     | some (.tokenTransferOffer o) =>
       amountOf q i (.token { holding := { transferHoldingView o.transfer with lock := none } })
         - amountOf q i (.tokenTransferOffer o)
     | _ => 0
-  | .exercise cid .TransferInstruction_Accept _ =>
+  | .exercise cid .TransferInstruction_Accept =>
     match s.lookup cid with
     | some (.tokenTransferOffer o) =>
       amountOf q i (.token { holding := { transferHoldingView o.transfer with
           owner := o.transfer.receiver, lock := none } })
         - amountOf q i (.tokenTransferOffer o)
     | _ => 0
-  | .exercise _ (.TransferInstruction_Update ..) _ => 0
-  | .exercise _ (.TransferFactory_Transfer ..) _ => 0
+  | .exercise _ (.TransferInstruction_Update ..) => 0
+  | .exercise _ (.TransferFactory_Transfer ..) => 0
 
 /-! ### Weights: balances and supply as instances of one sum -/
 
@@ -92,33 +90,32 @@ consumes, counted by `weightOf P`.
 Model: generalisation of `balanceDelta`, for proofs shared by balance and supply -/
 def weightDelta (P : Party → InstrumentId → Bool) (s : State) : Cmd → Decimal
   | .create t => weightOf P t
-  | .archive cid _ =>
+  | .archive cid =>
     match s.lookup cid with
     | some t => -weightOf P t
     | none => 0
-  | .fetch .. => 0
-  | .exercise _ (.TransferFactory_PublicFetch ..) _ => 0
-  | .exercise cid .TransferInstruction_Withdraw _ =>
+  | .exercise _ (.TransferFactory_PublicFetch ..) => 0
+  | .exercise cid .TransferInstruction_Withdraw =>
     match s.lookup cid with
     | some (.tokenTransferOffer o) =>
       weightOf P (.token { holding := { transferHoldingView o.transfer with lock := none } })
         - weightOf P (.tokenTransferOffer o)
     | _ => 0
-  | .exercise cid .TransferInstruction_Reject _ =>
+  | .exercise cid .TransferInstruction_Reject =>
     match s.lookup cid with
     | some (.tokenTransferOffer o) =>
       weightOf P (.token { holding := { transferHoldingView o.transfer with lock := none } })
         - weightOf P (.tokenTransferOffer o)
     | _ => 0
-  | .exercise cid .TransferInstruction_Accept _ =>
+  | .exercise cid .TransferInstruction_Accept =>
     match s.lookup cid with
     | some (.tokenTransferOffer o) =>
       weightOf P (.token { holding := { transferHoldingView o.transfer with
           owner := o.transfer.receiver, lock := none } })
         - weightOf P (.tokenTransferOffer o)
     | _ => 0
-  | .exercise _ (.TransferInstruction_Update ..) _ => 0
-  | .exercise _ (.TransferFactory_Transfer ..) _ => 0
+  | .exercise _ (.TransferInstruction_Update ..) => 0
+  | .exercise _ (.TransferFactory_Transfer ..) => 0
 
 /-- The predicate of a balance: owner `q`, instrument `i`.
 Model: instance of `weightOf` -/
@@ -136,7 +133,7 @@ theorem balance_eq_weight (q : Party) (i : InstrumentId) (s : State) :
 theorem balanceDelta_eq_weightDelta (q : Party) (i : InstrumentId) (s : State) (cmd : Cmd) :
     balanceDelta s q i cmd = weightDelta (ownedBy q i) s cmd := by
   cases cmd with
-  | exercise cid ch actors =>
+  | exercise cid ch =>
     cases ch <;> simp only [balanceDelta, weightDelta, amountOf_eq_weightOf]
   | _ => simp only [balanceDelta, weightDelta, amountOf_eq_weightOf]
 

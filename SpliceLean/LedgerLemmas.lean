@@ -169,54 +169,36 @@ theorem exec1_create_ok {t : T} (h : exec1 e s (.create t) = .ok (s', a)) :
   simp only [authorized, Bool.and_eq_true] at ha
   exact ha.2
 
-/-- What a successful archive command implies: the actors are the
-signatories, and they authorize it. -/
-theorem exec1_archive_ok {cid : ContractId} {actors : List Daml.Party}
-    (h : exec1 e s (.archive cid actors) = .ok (s', a)) :
-    ∃ t, s.lookup cid = some t ∧ sameParties actors (Template.signatories t) = true ∧
-      subset actors e.authorizers = true := by
+/-- What a successful archive command implies: the contract is active, and its
+signatories (the actors) authorize it. -/
+theorem exec1_archive_ok {cid : ContractId}
+    (h : exec1 e s (.archive cid) = .ok (s', a)) :
+    ∃ t, s.lookup cid = some t ∧ subset (Template.signatories t) e.authorizers = true := by
   simp only [exec1] at h
   split at h
   · cases h
   rename_i t hl
-  cases hs : sameParties actors (Template.signatories t) <;> simp [hs] at h
-  cases ha : authorized actors e.authorizers <;> simp [ha] at h
+  cases ha : authorized (Template.signatories t) e.authorizers <;> simp [ha] at h
   simp only [authorized, Bool.and_eq_true] at ha
-  exact ⟨t, hl, hs, ha.2⟩
+  exact ⟨t, hl, ha.2⟩
 
-/-- What a successful exercise command implies: the actors are the choice's
-controllers, and they authorize it. -/
-theorem exec1_exercise_ok {cid : ContractId} {ch : Ch} {actors : List Daml.Party}
-    (h : exec1 e s (.exercise cid ch actors) = .ok (s', a)) :
-    ∃ t, s.lookup cid = some t ∧ sameParties actors (Choices.controllers t ch) = true ∧
-      subset actors e.authorizers = true := by
+/-- What a successful exercise command implies: the contract is active, and
+the choice's controllers (the actors) authorize it. -/
+theorem exec1_exercise_ok {cid : ContractId} {ch : Ch}
+    (h : exec1 e s (.exercise cid ch) = .ok (s', a)) :
+    ∃ t, s.lookup cid = some t ∧ subset (Choices.controllers t ch) e.authorizers = true := by
   simp only [exec1] at h
   split at h
   · cases h
   rename_i t hl
-  cases hs : sameParties actors (Choices.controllers t ch) <;> simp [hs] at h
-  cases ha : authorized actors e.authorizers <;> simp [ha] at h
-  simp only [authorized, Bool.and_eq_true] at ha
-  exact ⟨t, hl, hs, ha.2⟩
-
-/-- A successful fetch command changes nothing. -/
-theorem exec1_fetch_run {cid : ContractId} {actors : List Daml.Party}
-    (h : exec1 e s (.fetch cid actors) = .ok (s', a)) : s' = s := by
-  simp only [exec1] at h
-  split at h
-  · cases h
-  split at h
-  · cases h
-  split at h
-  · cases h
-  cases h; rfl
+  cases he : (Choices.controllers t ch).isEmpty <;> simp [he] at h
+  cases ha : subset (Choices.controllers t ch) e.authorizers <;> simp [ha] at h
+  exact ⟨t, hl, ha⟩
 
 /-- A successful archive command removes the contract. -/
-theorem exec1_archive_run {cid : ContractId} {actors : List Daml.Party}
-    (h : exec1 e s (.archive cid actors) = .ok (s', a)) : s' = s.remove cid := by
+theorem exec1_archive_run {cid : ContractId}
+    (h : exec1 e s (.archive cid) = .ok (s', a)) : s' = s.remove cid := by
   simp only [exec1] at h
-  split at h
-  · cases h
   split at h
   · cases h
   split at h
@@ -237,12 +219,13 @@ theorem exec1_create_run {t : T} (h : exec1 e s (.create t) = .ok (s', a)) :
 
 /-- A successful exercise command: the body ran, and the transaction is the
 Exercise node with the body's actions as consequences. -/
-theorem exec1_exercise_run {cid : ContractId} {ch : Ch} {actors : List Daml.Party}
-    (h : exec1 e s (.exercise cid ch actors) = .ok (s', a)) :
+theorem exec1_exercise_run {cid : ContractId} {ch : Ch}
+    (h : exec1 e s (.exercise cid ch) = .ok (s', a)) :
     ∃ t as, s.lookup cid = some t ∧
-      Choices.body cid t ch ⟨actors ++ Template.signatories t, e.now⟩
+      Choices.body cid t ch ⟨Choices.controllers t ch ++ Template.signatories t, e.now⟩
         (if Choices.consuming (T := T) ch then s.remove cid else s) = .ok ((), s', as) ∧
-      a = .exercise cid t (.choice ch) actors (Choices.consuming (T := T) ch) as := by
+      a = .exercise cid t (.choice ch) (Choices.controllers t ch)
+        (Choices.consuming (T := T) ch) as := by
   simp only [exec1] at h
   split at h
   · cases h

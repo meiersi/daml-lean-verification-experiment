@@ -511,3 +511,35 @@ decided and why.
 - **Hard.** Merging the two proofs of the factory case. The offer part needs
   the action lists and the fresh id from `create_ok`, which the weight part
   had discarded.
+
+## 2026-11-15 — Commands without actors; tighter statements (REVIEW POINT)
+
+- **Asked (maintainer).** Why `total_supply` left the archive actors
+  existential, and whether other existentials could say more; then "yes" to
+  dropping actors from commands and proposing the revised statements.
+- **Found.** The existentials were loose because `Cmd` carried actors, which
+  `exec1` only checked set-equal to the controllers (`[admin, admin]` was
+  accepted). The Ledger API names no actors in a command
+  (`_refs/canton/community/ledger-api-proto/.../v2/commands.proto:L44-L63`),
+  and has no fetch command.
+- **Done.**
+  - `Cmd`: `create | archive cid | exercise cid ch`; `exec1` computes the
+    actors (signatories or controllers); "no controllers" for an exercise
+    with none (DEVIATIONS.md, D11, message only).
+  - `exec1_*_ok` give `subset (controllers) authorizers` directly;
+    `exec1_fetch_run` is gone with the command.
+  - `ownership`: no `actors`. `total_supply`: the minted or burnt holding is
+    one of `i` owned by `i.admin` (new lemmas `signatories_of_view`,
+    `view_of_supplyOf`, `admin_owner_of_auth`). `NamesTransfer`: a direct
+    create only with sender = admin; the factory's expected admin is the
+    instrument admin (`OffersFrom` in `body_spec` now carries it, from the
+    factory's two admin checks).
+  - Tests: actors dropped from every command; the "actors are not the
+    controllers" cases became "missing authorization" (two duplicates
+    merged); one new check that the transaction's actors are the controllers.
+    56 `#guard`s.
+- **Pins.** Updated with `pins-regen --write` in this commit, because the
+  gate prints the statements; this is the proposal, not an agreed change.
+  If the maintainer rejects it, revert the commit.
+- **Awaiting review:** the three revised statements
+  (docs/stage1-ownership.md, "Commands without actors").

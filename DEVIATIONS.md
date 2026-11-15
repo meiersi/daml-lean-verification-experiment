@@ -154,6 +154,9 @@ No property is proved yet, so every entry's effect is "none so far".
   metadata (`failWithStatus`).
 - **Why.** Showing Daml values needs `Show` instances that mirror Daml's
   formatting, and none of them matters to the ledger.
+- **Also.** An exercise of a choice on a contract of the wrong template
+  fails with "no controllers" (the model gives it none) rather than with
+  Daml's type error.
 - **Classification.** Exact for ledger states: a failing command fails in
   both, whatever the message.
 - **Effect.** None on `balance_change`.

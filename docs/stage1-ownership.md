@@ -257,3 +257,66 @@ that names its transfer, with the sender as actor or requester.
    that doesn't enumerate choices? (One option: "the sender was the requester
    or an actor of an exercise enclosing the create". That is closer to
    authorization, weaker on terms.)
+
+## Commands without actors (proposed 2026-11-15, awaiting review)
+
+**Why.** The maintainer asked why `total_supply`'s archive branch left the
+actors existential instead of tying them to the admin. They could not be:
+`Cmd.archive cid actors` and `Cmd.exercise cid ch actors` took the actors
+from the submitter, and `exec1` only checked them set-equal to the
+controllers, so `[admin, admin]` was as good as `[admin]`. That freedom was a
+modelling mistake. The Ledger API's `ExerciseCommand` names the template,
+contract, choice and argument, and no actors
+(`_refs/canton/community/ledger-api-proto/src/main/protobuf/com/daml/ledger/api/v2/commands.proto:L44-L63`);
+the engine computes them as the controllers. Nor is there a fetch command.
+
+**The model change** (`Ledger.lean`, agreed in chat):
+- `Cmd` is `create c | archive cid | exercise cid ch`. Root `fetch` is gone.
+- `exec1` takes the actors to be the signatories (archive) or the choice's
+  controllers (exercise), and checks that the requester authorizes them. An
+  exercise with no controllers fails with "no controllers". The transaction
+  still records the actors.
+
+**The revised statements** (pins updated in the same commit, to keep the gate
+green; they await approval):
+
+```lean
+theorem ownership ... :
+    balance p i s' = balance p i s ∨
+    ∃ cid o, c.cmd = .exercise cid .TransferInstruction_Accept ∧
+      s.lookup cid = some (.tokenTransferOffer o) ∧
+      o.transfer.sender = p ∧ o.transfer.receiver = c.requester ∧ o.transfer.instrumentId = i ∧
+      balance p i s' = balance p i s - o.transfer.amount
+
+theorem total_supply (i : InstrumentId) ... :
+    supply i s' = supply i s ∨
+    c.requester = i.admin ∧ ∃ h : HoldingView, h.instrumentId = i ∧ h.owner = i.admin ∧
+      ((∃ t, c.cmd = .create t ∧ holdingView? t = some h ∧
+          supply i s' = supply i s + h.amount) ∨
+       (∃ cid t, c.cmd = .archive cid ∧ s.lookup cid = some t ∧ holdingView? t = some h ∧
+          supply i s' = supply i s - h.amount))
+
+def NamesTransfer (cmd : Cmd) (transfer : Transfer) : Prop :=
+  (cmd = .create (.tokenTransferOffer { transfer }) ∧
+    transfer.sender = transfer.instrumentId.admin) ∨
+  ∃ rulesCid,
+    cmd = .exercise rulesCid (.TransferFactory_Transfer transfer.instrumentId.admin transfer)
+```
+
+What changed, besides dropping `actors`:
+- `total_supply` now says *whose* holding is minted or burnt: one of `i`
+  owned by `i.admin` (an offer counts as its sender's holding). The amount is
+  that holding's view amount, so `supplyOf` no longer appears in the
+  statement (it still defines `supply`).
+- `NamesTransfer`: a direct create of an offer happens only when the sender
+  is the instrument admin, and the factory's `expectedAdmin` is the
+  transfer's instrument admin (the factory checks both: `TestTokenV1.lean`,
+  `transferFactory_transfer`).
+- `ownership`: only `actors` is dropped.
+
+`rulesCid` stays existential: it is a real argument of the command. Tying it
+to "a `TokenRules` of that admin, active before the commit" would need the
+pre-state in the history, which D9/D10 will reshape anyway.
+
+`balanceDelta` and `weightDelta` lose their `fetch` clause and the actors
+argument; the clauses are otherwise unchanged (not pinned).
