@@ -103,3 +103,36 @@ decided and why.
 - **Hard.** Only Daml details: inlined types need `deriving Serializable`
   under `--explicit-serializable=yes`, because the API packages build
   without it; and `allocatePartyExact` is a Splice helper, not Daml Script.
+
+## 2026-11-15 — Stage 1, step 2: ledger model; templates with zero choices
+
+- **Decided (maintainer).** The stripped-down Daml and its tests (`089de67`)
+  are approved ("proceed").
+- **Done.** `SpliceLean/Daml/Prelude.lean` (Party, Time, Decimal as `Rat`).
+  `SpliceLean/Ledger.lean`, a generic ledger model after cf-docs: contracts
+  (target or *other*), actions (Create, Fetch, Exercise trees), the `Update`
+  monad with `create`/`fetch`/`archive`, commands, `exec`, commits and
+  `Reachable`. `SpliceLean/Stage1/TestTokenV1.lean`: the inlined types, the
+  three templates with signatories, observers and `ensure`, `transferHoldingView`,
+  and zero choices besides `Archive`. Tests in `tests/SpliceLeanTests/Stage1.lean`
+  run mints, archives and the authorization failures. DEVIATIONS D1 to D7.
+- **Decided.** *Commands in, actions out.* A commit is a list of commands. A
+  target exercise names only its choice, and the mirrored body produces its
+  consequences; an exercise on an *other* contract lists arbitrary
+  consequences. Executing the commands checks consistency, conformance and
+  authorization and produces the transaction tree, so conformance holds by
+  construction and the model is executable. The alternative, a submitted tree
+  checked against the bodies, needs decidable equality of action trees, which
+  Lean cannot derive for a nested inductive.
+- **Decided.** *Authorization is checked in one place per kind of code.*
+  Target bodies call `Update.create`/`fetch`/`archive`, which check the
+  required authorizers against the body's authorization context. Commands are
+  checked in `exec1`. The two follow the same rule (LM "Required authorizers").
+- **Learned.** The first draft of a delegation test was wrong, not the model:
+  the authorization context of an exercise's consequences is its actors and
+  the input contract's signatories, *not* the requesters. A co-requester must
+  also be an actor to lend authority to the consequences.
+- **Noticed, for the statement.** In TestTokenV1, `TransferInstruction_Accept`
+  and `_Reject` do not check `executeBefore`. The API says registries SHOULD
+  NOT execute after it (TI:26-28) but does not require it. So the receiver can
+  accept after the deadline.
