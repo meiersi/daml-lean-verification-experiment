@@ -284,4 +284,35 @@ def supplyAfter (cs : List (Commit TestToken Choice)) : Option Daml.Decimal :=
   | .ok s => supply ⟨admin, "X2"⟩ s == 0
   | .error _ => false
 
+
+/-! ## The escrow abstraction along the transfer scenario (proposal)
+
+`abstraction` (Escrow.lean) on real states: the steps `refines` would
+explain. Free balances are the tokens, pending transfers the offers. -/
+
+/-- Free balance of `p`, and the pending transfer under `cid`, after `cs`. -/
+def escrowAfter (cs : List (Commit TestToken Choice)) (p : Daml.Party) (cid : Ledger.ContractId) :
+    Option (Daml.Decimal × Option Transfer) :=
+  match run cs with
+  | .ok s => some ((abstraction s).free p instrId, (abstraction s).pending cid)
+  | .error _ => none
+
+-- After setup: alice has 1000 free, nothing pending under 5.
+#guard escrowAfter setup alice 5 == some (1000, none)
+-- instruct: alice's free balance falls by 10 (990 change), and 5 is pending.
+#guard escrowAfter (setup ++ [transferCmd alice transferV1]) alice 5 == some (990, some transferV1)
+#guard escrowAfter (setup ++ [transferCmd alice transferV1]) bob 5 == some (0, some transferV1)
+-- accept: bob is credited 10, and 5 is settled.
+#guard escrowAfter (setup ++ [transferCmd alice transferV1,
+  ⟨bob, now, .exercise 5 .TransferInstruction_Accept⟩]) bob 5 == some (10, none)
+-- reject and withdraw: alice is credited back, and 5 is settled.
+#guard escrowAfter (setup ++ [transferCmd alice transferV1,
+  ⟨bob, now, .exercise 5 .TransferInstruction_Reject⟩]) alice 5 == some (1000, none)
+#guard escrowAfter (setup ++ [transferCmd alice transferV1,
+  ⟨alice, now, .exercise 5 .TransferInstruction_Withdraw⟩]) alice 5 == some (1000, none)
+-- The fresh-id counter is the ledger's: 5 is below it after the offer.
+#guard match run (setup ++ [transferCmd alice transferV1]) with
+  | .ok s => 5 < (abstraction s).nextId
+  | .error _ => false
+
 end Stage1.Tests

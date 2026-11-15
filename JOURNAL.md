@@ -578,3 +578,26 @@ decided and why.
   review.
 - **Still awaiting review:** the end of Stage 1, the vetting state for
   Stage 2, and the groundwork before Stage 2.
+
+## 2026-11-15 — Escrow spec proposed (REVIEW POINT)
+
+- **Asked (maintainer).** Which theorems are good high-level
+  characterisations of whether transfers work as expected; then "yes" to
+  writing up an abstract escrow spec and a refinement statement, without
+  proofs.
+- **Done.** `SpliceLean/Stage1/Escrow.lean`:
+  - `Escrow.State`: free balances, pending transfers by id, fresh-id
+    counter;
+  - `Escrow.Step`: instruct, accept, reject, withdraw, mint, burn,
+    mintOffer, burnOffer, stutter, each with the party taking it;
+  - `abstraction`: tokens → free, offers → pending, `nextId` → counter;
+    `abstraction_empty` proved;
+  - `refines`, stated with `sorry -- pending property`.
+  Prose, consequences, design choices and proof plan:
+  `docs/stage1-escrow.md`. Seven `#guard`s check the abstraction along the
+  transfer scenario (63 in total).
+- **Corrected.** I said earlier that tokens locked but not offers would need
+  a place in the abstraction. They cannot exist: `Token`'s `ensure` requires
+  `lock = none`.
+- **Awaiting review:** the escrow spec, the abstraction, `refines`, and what
+  to pin (docs/stage1-escrow.md, "Design choices to review").

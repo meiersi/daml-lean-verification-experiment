@@ -7,6 +7,7 @@ import SpliceLean.Stage1.Bodies
 import SpliceLean.Stage1.Ownership
 import SpliceLean.Stage1.Supply
 import SpliceLean.Stage1.Consent
+import SpliceLean.Stage1.Escrow
 
 /-!
 # SpliceLean
