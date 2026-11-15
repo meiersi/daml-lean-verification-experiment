@@ -125,3 +125,28 @@ info: 'Stage1.balance_change' depends on axioms: [propext, Classical.choice, Quo
 -/
 #guard_msgs in
 #print axioms Stage1.balance_change
+
+-- Stage 1: ownership (agreed 2026-11-15), proved as a corollary of balance_change
+
+/--
+info: Stage1.ownership : ∀ (p : Daml.Party) (i : Stage1.InstrumentId) {s s' : Stage1.State}
+  {c : Ledger.Commit Stage1.TestToken Stage1.Choice} {tx : Stage1.Action},
+  Ledger.Reachable Stage1.TestToken Stage1.Choice s →
+    Ledger.applyCommit s c = Except.ok (s', tx) →
+      c.requester ≠ p →
+        Stage1.balance p i s' = Stage1.balance p i s ∨
+          ∃ cid actors o,
+            c.cmd = Ledger.Cmd.exercise cid Stage1.Choice.TransferInstruction_Accept actors ∧
+              Ledger.State.lookup s cid = some (Stage1.TestToken.tokenTransferOffer o) ∧
+                o.transfer.sender = p ∧
+                  o.transfer.receiver = c.requester ∧
+                    o.transfer.instrumentId = i ∧ Stage1.balance p i s' = Stage1.balance p i s - o.transfer.amount
+-/
+#guard_msgs in
+#check @Stage1.ownership
+
+/--
+info: 'Stage1.ownership' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms Stage1.ownership

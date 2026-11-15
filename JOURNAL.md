@@ -379,3 +379,11 @@ decided and why.
      hypothesis becomes `p ∉ requesters`. `balance_change` itself does not
      mention the requester.
 - **Awaiting review:** the end of Stage 1, and the wording of `ownership`.
+
+## 2026-11-15 — `ownership` agreed and pinned
+
+- **Decided (maintainer).** "The ownership theorem is what I was looking
+  for." It is pinned (statement and axioms) next to `balance_change`.
+- **Asked (maintainer):** is `balance_change` needed to prove it? Not
+  strictly, but a direct proof would redo the same per-choice body analysis
+  (see the reply in the session; summary in the next entry once decided).

@@ -430,7 +430,7 @@ theorem mem_signatories_of_amountOf {p : Party} {i : InstrumentId} {t : TestToke
     · exact absurd rfl h
   | tokenRules _ => simp [amountOf, holdingView?] at h
 
-/-- **Ownership (Stage 1), PROPOSED as a corollary of `balance_change`.** In a
+/-- **Ownership (Stage 1)**, proved as a corollary of `balance_change`. In a
 commit whose requester `r` is not `p`, `p`'s balance of every instrument is
 unchanged, except in one case: `r` accepts an offer that `p` sent to `r` in
 that instrument, and then `p`'s balance falls by exactly the offered amount. -/
