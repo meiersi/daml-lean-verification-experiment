@@ -71,7 +71,7 @@ def adminMint (amount : Daml.Decimal) : Commit TestToken Choice :=
 def checkDelta (before : List (Commit TestToken Choice)) (c : Commit TestToken Choice)
     (qs : List Daml.Party) : Bool :=
   match run before, run (before ++ [c]) with
-  | .ok s, .ok s' => qs.all fun q => balance q instrId s' == balance q instrId s + balanceDelta s q instrId c.cmd
+  | .ok s, .ok s' => qs.all fun q => balance q instrId s' == balance q instrId s + weightDelta (ownedBy q instrId) s c.cmd
   | _, _ => false
 
 -- Minting: the admin's balance goes up by 1000, alice's stays 0.
@@ -211,7 +211,7 @@ def transferV1 : Transfer := transferSpec alice bob 10 [.TokenCid 3]
   | .ok s => s.lookup 6 == some (tokenOf bob 10) &&
       balance alice instrId s == 990 && balance bob instrId s == 10
   | .error _ => false
--- Every step of the way, balances change by exactly `balanceDelta`.
+-- Every step of the way, balances change by exactly `weightDelta`.
 #guard checkDelta setup (transferCmd alice transferV1) [admin, alice, bob]
 #guard checkDelta (setup ++ [transferCmd alice transferV1])
   ⟨bob, now, .exercise 5 .TransferInstruction_Accept⟩ [admin, alice, bob]

@@ -7,6 +7,9 @@ clause. `balance_change` is not pinned: as a lemma, the axiom pin of
 `ownership` covers it. But it is where the code is analysed, and any change to
 it or to `balanceDelta` is a change to how `ownership` is established. Both
 are in [`SpliceLean/Stage1/Ownership.lean`](../SpliceLean/Stage1/Ownership.lean).
+(Since 2026-11-15, `balanceDelta` is gone: it was `weightDelta (ownedBy q i)`
+written out a second time, and `balance_change` is now stated with that. The
+clauses are the same.)
 The ledger model is in [`SpliceLean/Ledger.lean`](../SpliceLean/Ledger.lean),
 and the templates are in
 [`SpliceLean/Stage1/TestTokenV1.lean`](../SpliceLean/Stage1/TestTokenV1.lean).

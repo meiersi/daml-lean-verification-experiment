@@ -2,8 +2,8 @@
 in tests/SpliceLeanTests/Pins.lean.
 
 A pin changes only with the maintainer's agreement (AGENTS.md). Use --write
-only for a change the maintainer has agreed to (for example a choice clause
-of balanceDelta from the agreed plan), and say so in the commit message.
+only for a change the maintainer has agreed to, and say so in the commit
+message.
 Usage (from the repo root): python3 -I scripts/pins-regen.py [--write]
 """
 import json

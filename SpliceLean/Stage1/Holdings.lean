@@ -5,9 +5,11 @@ import SpliceLean.LedgerLemmas
 # Stage 1: holdings, balances and weights
 
 The definitions the properties are stated in (`holdingView?`, `amountOf`,
-`balance`, `balanceDelta`) and their generalisation to any weight over
-(owner, instrument) (`weightOf`, `weightDelta`), which the proofs use so that
-one analysis of the choice bodies serves balances and supply alike.
+`balance`), their generalisation to any weight over (owner, instrument)
+(`weightOf`), and the exact change of every weight per command
+(`weightDelta`), which the proofs use so that one analysis of the choice
+bodies serves balances and supply alike. A balance is the weight
+`ownedBy q i`.
 -/
 
 namespace Stage1
@@ -36,44 +38,6 @@ Model: balance, as wallets compute it over the `Holding` interface -/
 def balance (q : Party) (i : InstrumentId) (s : State) : Decimal :=
   (s.active.map fun (_, t) => amountOf q i t).sum
 
-/-- How a successful command changes `q`'s balance of `i`, from the ACS `s` it
-runs in: by cases on the command and the choice.
-
-* create: plus the created holding's amount;
-* archive: minus the archived holding's amount;
-* exercise: per choice, one clause each, as agreed
-  (docs/stage1-ownership.md): what the choice creates minus what it consumes.
-
-Model: the reviewed balance-change characterisation (docs/stage1-ownership.md) -/
-def balanceDelta (s : State) (q : Party) (i : InstrumentId) : Cmd → Decimal
-  | .create t => amountOf q i t
-  | .archive cid =>
-    match s.lookup cid with
-    | some t => -amountOf q i t
-    | none => 0
-  | .exercise _ (.TransferFactory_PublicFetch ..) => 0
-  | .exercise cid .TransferInstruction_Withdraw =>
-    match s.lookup cid with
-    | some (.tokenTransferOffer o) =>
-      amountOf q i (.token { holding := { transferHoldingView o.transfer with lock := none } })
-        - amountOf q i (.tokenTransferOffer o)
-    | _ => 0
-  | .exercise cid .TransferInstruction_Reject =>
-    match s.lookup cid with
-    | some (.tokenTransferOffer o) =>
-      amountOf q i (.token { holding := { transferHoldingView o.transfer with lock := none } })
-        - amountOf q i (.tokenTransferOffer o)
-    | _ => 0
-  | .exercise cid .TransferInstruction_Accept =>
-    match s.lookup cid with
-    | some (.tokenTransferOffer o) =>
-      amountOf q i (.token { holding := { transferHoldingView o.transfer with
-          owner := o.transfer.receiver, lock := none } })
-        - amountOf q i (.tokenTransferOffer o)
-    | _ => 0
-  | .exercise _ (.TransferInstruction_Update ..) => 0
-  | .exercise _ (.TransferFactory_Transfer ..) => 0
-
 /-! ### Weights: balances and supply as instances of one sum -/
 
 /-- The amount a contract holds, counted when its holding view's owner and
@@ -85,9 +49,16 @@ def weightOf (P : Party → InstrumentId → Bool) (t : TestToken) : Decimal :=
   | some h => if P h.owner h.instrumentId then h.amount else 0
   | none => 0
 
-/-- `balanceDelta`, for any weight: what each command creates minus what it
-consumes, counted by `weightOf P`.
-Model: generalisation of `balanceDelta`, for proofs shared by balance and supply -/
+/-- How a successful command changes the weight `weightOf P` of the ACS `s`
+it runs in: by cases on the command and the choice.
+
+* create: plus the created contract's weight;
+* archive: minus the archived contract's weight;
+* exercise: per choice, one clause each: what the choice creates minus what
+  it consumes. For balances (`P = ownedBy q i`) these are the clauses agreed
+  in review (docs/stage1-ownership.md).
+
+Model: the reviewed balance-change characterisation (docs/stage1-ownership.md), for any weight -/
 def weightDelta (P : Party → InstrumentId → Bool) (s : State) : Cmd → Decimal
   | .create t => weightOf P t
   | .archive cid =>
@@ -129,13 +100,6 @@ theorem amountOf_eq_weightOf (q : Party) (i : InstrumentId) :
 theorem balance_eq_weight (q : Party) (i : InstrumentId) (s : State) :
     balance q i s = s.sumBy (weightOf (ownedBy q i)) := by
   rw [← amountOf_eq_weightOf]; rfl
-
-theorem balanceDelta_eq_weightDelta (q : Party) (i : InstrumentId) (s : State) (cmd : Cmd) :
-    balanceDelta s q i cmd = weightDelta (ownedBy q i) s cmd := by
-  cases cmd with
-  | exercise cid ch =>
-    cases ch <;> simp only [balanceDelta, weightDelta, amountOf_eq_weightOf]
-  | _ => simp only [balanceDelta, weightDelta, amountOf_eq_weightOf]
 
 theorem weightOf_of_view {t : TestToken} {v : HoldingView} (h : holdingView? t = some v)
     (P : Party → InstrumentId → Bool) :

@@ -17,8 +17,9 @@ sender).
 **The key lemma: `balance_change`.** `ownership` is a statement about one
 party and only bounds what others' commits do. Its proof needs the stronger,
 exact statement: every successful command changes *every* party's balance by
-`balanceDelta`, defined by cases on the command and, for exercises, on the
-choice (one clause per choice, "what it creates minus what it consumes").
+`weightDelta (ownedBy q i)`, defined by cases on the command and, for
+exercises, on the choice (one clause per choice, "what it creates minus what
+it consumes").
 The code itself is analysed once, body by body, in `body_spec`
 (`Bodies.lean`); `balance_change` lifts it to commits, and `ownership` then
 follows from it and the authorization checks. The same lemma gives supply: summed
@@ -30,14 +31,14 @@ namespace Stage1
 open Daml Ledger
 
 /-- **Key lemma for `ownership`.** A valid commit on a reachable ledger changes
-every party's balance of every instrument by exactly `balanceDelta`. The
-clauses of `balanceDelta` were agreed with the maintainer (2026-11-15,
-docs/stage1-ownership.md). -/
+every party's balance of every instrument by exactly `weightDelta`, for the
+weight of that party and instrument. The clauses were agreed with the
+maintainer (2026-11-15, docs/stage1-ownership.md). -/
 theorem balance_change (q : Party) (i : InstrumentId) {s s' : State}
     {c : Commit TestToken Choice} {tx : Action}
     (hs : Reachable TestToken Choice s) (hc : applyCommit s c = .ok (s', tx)) :
-    balance q i s' = balance q i s + balanceDelta s q i c.cmd := by
-  rw [balance_eq_weight, balance_eq_weight, balanceDelta_eq_weightDelta]
+    balance q i s' = balance q i s + weightDelta (ownedBy q i) s c.cmd := by
+  rw [balance_eq_weight, balance_eq_weight]
   exact (applyCommit_weight _ (reachable_wf hs) hc).2
 
 /-! ### Ownership, as a corollary (agreed 2026-11-15) -/
@@ -78,12 +79,12 @@ theorem ownership (p : Party) (i : InstrumentId) {s s' : State}
   have hbal := balance_change p i hs hc
   obtain ⟨r, now, cmd⟩ := c
   simp only at hp hbal ⊢
-  -- `p`'s balance moves only by `balanceDelta`; show it is zero, except for Accept.
-  suffices h : balanceDelta s p i cmd = 0 ∨
+  -- `p`'s balance moves only by `weightDelta`; show it is zero, except for Accept.
+  suffices h : weightDelta (ownedBy p i) s cmd = 0 ∨
       ∃ cid o, cmd = .exercise cid .TransferInstruction_Accept ∧
         s.lookup cid = some (.tokenTransferOffer o) ∧
         o.transfer.sender = p ∧ o.transfer.receiver = r ∧ o.transfer.instrumentId = i ∧
-        balanceDelta s p i cmd = -o.transfer.amount by
+        weightDelta (ownedBy p i) s cmd = -o.transfer.amount by
     rcases h with h | ⟨cid, o, h1, h2, h3, h4, h5, h6⟩
     · left; rw [hbal, h]; grind
     · right; exact ⟨cid, o, h1, h2, h3, h4, h5, by rw [hbal, h6]; grind⟩
@@ -93,27 +94,27 @@ theorem ownership (p : Party) (i : InstrumentId) {s s' : State}
   | create t =>
     left
     have hauth := exec1_create_ok hc
-    simp only [balanceDelta]
+    simp only [weightDelta, ← amountOf_eq_weightOf]
     apply Classical.byContradiction; intro hne
     exact hp (single (mem_of_subset hauth (mem_signatories_of_amountOf hne))).symm
   | archive cid =>
     left
     obtain ⟨t, hl, hauth⟩ := exec1_archive_ok hc
-    simp only [balanceDelta, hl]
+    simp only [weightDelta, ← amountOf_eq_weightOf, hl]
     apply Classical.byContradiction; intro hne
     have hsig := mem_signatories_of_amountOf (p := p) (i := i) (t := t) (by grind)
     exact hp (single (mem_of_subset hauth hsig)).symm
   | exercise cid ch =>
     cases ch with
-    | TransferFactory_PublicFetch => left; simp [balanceDelta]
-    | TransferInstruction_Update => left; simp [balanceDelta]
-    | TransferFactory_Transfer => left; simp [balanceDelta]
+    | TransferFactory_PublicFetch => left; simp [weightDelta]
+    | TransferInstruction_Update => left; simp [weightDelta]
+    | TransferFactory_Transfer => left; simp [weightDelta]
     | TransferInstruction_Withdraw =>
-      left; simp only [balanceDelta]
+      left; simp only [weightDelta, ← amountOf_eq_weightOf]
       split
       all_goals (try simp only [amountOf, holdingView?, transferHoldingView]); all_goals (try grind)
     | TransferInstruction_Reject =>
-      left; simp only [balanceDelta]
+      left; simp only [weightDelta, ← amountOf_eq_weightOf]
       split
       all_goals (try simp only [amountOf, holdingView?, transferHoldingView]); all_goals (try grind)
     | TransferInstruction_Accept =>
@@ -127,15 +128,15 @@ theorem ownership (p : Party) (i : InstrumentId) {s s' : State}
         by_cases hsp : o.transfer.sender = p ∧ o.transfer.instrumentId = i
         · right
           refine ⟨cid, o, rfl, hl, hsp.1, hrecv, hsp.2, ?_⟩
-          simp only [balanceDelta, hl, amountOf, holdingView?, transferHoldingView]
+          simp only [weightDelta, ← amountOf_eq_weightOf, hl, amountOf, holdingView?, transferHoldingView]
           simp only [hsp.1, hsp.2, hnr, and_self, ite_true, false_and, ite_false]
           grind
         · left
-          simp only [balanceDelta, hl, amountOf, holdingView?, transferHoldingView]
+          simp only [weightDelta, ← amountOf_eq_weightOf, hl, amountOf, holdingView?, transferHoldingView]
           simp only [hnr, false_and, ite_false]
           split
           · rename_i hc'; exact absurd hc' hsp
           · grind
-      | token _ | tokenRules _ => left; simp [balanceDelta, hl]
+      | token _ | tokenRules _ => left; simp [weightDelta, hl]
 
 end Stage1

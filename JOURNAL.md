@@ -543,3 +543,21 @@ decided and why.
   If the maintainer rejects it, revert the commit.
 - **Awaiting review:** the three revised statements
   (docs/stage1-ownership.md, "Commands without actors").
+
+## 2026-11-15 — `balanceDelta` removed
+
+- **Asked (maintainer).** Why both `balanceDelta` and `weightDelta`; then
+  "yes do the cleanup".
+- **Why one exact delta is needed.** The body proofs compose steps (binds,
+  the recursion in `consumeInputs`); equations add up, the disjunction of
+  `ownership` does not. And a body moves several parties' holdings at once,
+  so the invariant must cover every weight.
+- **Done.** `balanceDelta` was `weightDelta (ownedBy q i)` written out again
+  (40 lines), with `balanceDelta_eq_weightDelta` linking them. Both are gone.
+  `balance_change` is stated with `weightDelta (ownedBy q i)` and is a
+  one-step corollary of `applyCommit_weight`; `ownership`'s proof and the
+  tests' `checkDelta` use `weightDelta`. No pin changes.
+- **Later (with lifting the skeleton into `Ledger`).** Even `weightDelta` is
+  choice-specific. A generic lemma, "weight after = weight before + created −
+  consumed, read off the transaction's nodes", would leave each choice to
+  say only what its transaction contains.

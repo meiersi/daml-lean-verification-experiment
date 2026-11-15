@@ -43,7 +43,8 @@ Ledger.lean          the ledger model: commands → transactions; Reachable, Run
 LedgerLemmas.lean    generic facts: unique ids (WF), sums over the ACS, lookups
                      after add/remove, Update run lemmas (*_ok), exec1 facts
 Stage1/TestTokenV1   the mirror (types, templates, six choices, helpers)
-Stage1/Holdings      holdings, balances, and weights (any (owner, instrument) filter)
+Stage1/Holdings      holdings, balances, weights (any (owner, instrument) filter),
+                     and weightDelta, the exact change of a weight per command
 Stage1/Bodies        body_spec: one lemma per choice body. The ACS stays well
                      formed, every weight changes by weightDelta, and new offers
                      come only from TransferFactory_Transfer for exactly their
