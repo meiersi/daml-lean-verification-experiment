@@ -21,3 +21,19 @@ decided and why.
   it by recursion to keep it unfoldable. An open `TokenTransferOffer` is
   signed by the sender and the admin, not by the receiver, so its accept
   choice is where "on the owner's behalf" has substance.
+
+## 2026-11-15 — Stage 0: maintainer answers; reference checkouts
+
+- **Decided (maintainer).** Pin Splice at release `0.10.2`. Accept the
+  `#guard_msgs` statement pin. No Mathlib. CI later. Keep reference
+  checkouts of Canton, Daml and cf-docs at the matching revisions.
+- **Done.** `scripts/refs.tsv` and `scripts/fetch-refs.sh` (shallow, into
+  `_refs/`), described in [docs/references.md](docs/references.md). The
+  Stage 1 target files do not differ between 0.10.2 and `d4026b5`, so the
+  survey stands. Pinged `get.digitalasset.com`, so its approval request is
+  pending for the maintainer.
+- **Learned.** The Daml-LF spec is no longer in the Daml repo: in 3.x it
+  moved, with the engine, to Canton (`community/daml-lf/spec/`). So there is
+  one Daml checkout (3.5.2, the SDK that compiles Splice), not two. cf-docs'
+  `ledger-model-detailed.mdx` defines required authorizers and
+  well-authorization; the Lean ledger model will follow it and cite it.

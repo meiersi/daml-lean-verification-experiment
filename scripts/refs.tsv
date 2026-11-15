@@ -1,0 +1,5 @@
+# name	repo	commit	why
+splice	https://github.com/hyperledger-labs/splice.git	e214318836feb7cee420dee33e85c7a6abbc7c04	Splice release 0.10.2: the code we mirror
+canton	https://github.com/digital-asset/canton.git	4eab7a047040bb61798b66abde794c8cb27f7746	Canton v3.7.3: the runtime Splice 0.10.2 deploys (nix/canton-sources.json); also holds the Daml-LF engine and spec
+daml	https://github.com/digital-asset/daml.git	fe57fbeff8a1e8c8bb1d2f7d799cee734ad926c2	Daml internal-3.5.2: the SDK (compiler, stdlib) Splice 0.10.2 builds with (sdk-version)
+cf-docs	https://github.com/canton-network/cf-docs.git	2bb302abe582c5c22ee7240834cec69eae71773e	unified Canton docs, HEAD on 2026-11-15: the ledger model

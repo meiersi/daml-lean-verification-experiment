@@ -1,6 +1,7 @@
 # Stage 0: repository setup proposal
 
-Status: **proposed, awaiting maintainer review.** Nothing below is built yet.
+Status: **proposed; the maintainer's answers of 2026-11-15 are folded in**
+(see the end). Nothing below is built yet.
 
 This document has two parts. The first surveys what the reference projects do
 and which of their practices fit an experiment of this size. The second
@@ -143,10 +144,26 @@ needs them, not up front.
 - **No Lake dependencies, Mathlib included.** Lean core's `Rat` should be
   enough for the `Decimal` default; the first increment will confirm it. If a
   proof later needs Mathlib, the maintainer decides.
-- **Splice pinned at `d4026b506537b3c15443e247369119ec14c0930e`** (main,
-  2026-11-14), recorded in a file `SPLICE_COMMIT`. Mirror citations use the
-  form `token-standard/examples/…/TestTokenV1.daml:L42`, relative to this
-  commit.
+- **Splice pinned at release `0.10.2`** (`e214318`, 2026-11-12). The pin is
+  recorded in `scripts/refs.tsv`. Mirror citations use the form
+  `token-standard/examples/…/TestTokenV1.daml:L42`, relative to this commit.
+  The Stage 1 target files are identical to Splice main at `d4026b5`, where
+  this survey first read them.
+- **Reference checkouts** (`scripts/fetch-refs.sh` puts them in `_refs/`,
+  which is gitignored; they are read-only aids for decisions, never built).
+  The revisions are the ones Splice 0.10.2 uses:
+  - `canton` at v3.7.3, the runtime Splice deploys
+    (`nix/canton-sources.json`);
+  - `canton` also holds the Daml-LF engine and **the Daml-LF specification**
+    (`community/daml-lf/spec/daml-lf-2.rst`, with `transaction.rst`), the
+    reference for the semantics of the mirror. In 3.x it moved there from the
+    Daml repo;
+  - `daml` at internal-3.5.2, the SDK that compiles Splice's Daml
+    (`sdk-version`), for the stdlib and the compiler's desugaring;
+  - `cf-docs` at HEAD, the unified Canton documentation, for the ledger
+    model (authorization, consistency).
+
+  A decision that rests on one of these cites the file and the checkout.
 - **Daml SDK `3.5.2`** (Splice's `sdk-version`), installed with `dpm` from
   `get.digitalasset.com`. That host currently needs a firewall approval; see
   the open questions.
@@ -158,9 +175,10 @@ AGENTS.md            agent instructions (CLAUDE.md is a symlink to it)
 README.md            the maintainer's; agents report, don't edit
 docs/EXPERIMENT.md   the brief; the maintainer's
 docs/stage0-setup.md this document
+docs/references.md   what each reference checkout is for, where to look
 JOURNAL.md           short dated entries, newest last
 DEVIATIONS.md        register of every Lean-vs-Daml difference
-SPLICE_COMMIT        the pinned Splice commit hash
+scripts/refs.tsv     pinned Splice and reference revisions
 lean-toolchain, lakefile.toml
 daml/stage1/         stripped-down Daml module, Daml Script tests, daml.yaml
 SpliceLean/
@@ -245,15 +263,14 @@ Plus `.claude/settings.json`, enabling the `lean@leanprover` plugin.
   miss. Propose it at the end of Stage 1, once there is a mirror to test.
 - Verso documentation, blueprints, benchmarks.
 
-## Open questions for the maintainer
+## Maintainer decisions (2026-11-15)
 
-1. **Daml SDK access.** Installing `dpm`/SDK 3.5.2 needs `get.digitalasset.com`
-   allowed through the sandbox firewall. Without it, the Daml Script tests
-   cannot run here.
-2. **Statement pin.** Is a `#guard_msgs` snapshot of statements and
-   definitions an acceptable review mechanism, or do you want a Comparator
-   challenge module from the start?
-3. **Splice commit and Lean toolchain.** Are `d4026b5` and `v4.35.0` acceptable
-   pins?
-4. **No Mathlib** unless a proof needs it, decided by you: agreed?
-5. **GitHub remote and CI:** now, or later?
+1. **Daml SDK access:** an approval request for `get.digitalasset.com` has
+   been raised so the host can be allowed.
+2. **Statement pin:** the `#guard_msgs` snapshot is accepted.
+3. **Pins:** Splice release `0.10.2`. Also keep Canton, Daml and cf-docs
+   checkouts at the matching revisions for reference, and use the Daml-LF
+   specification in the Daml repo for reference and intuition. Lean
+   `v4.35.0` stands, since no objection was raised.
+4. **No Mathlib**, unless a proof needs it and the maintainer agrees.
+5. **GitHub remote and CI:** later.
