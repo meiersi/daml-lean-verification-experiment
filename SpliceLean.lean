@@ -2,7 +2,9 @@ import SpliceLean.Daml.Prelude
 import SpliceLean.Daml.Helpers
 import SpliceLean.Ledger
 import SpliceLean.LedgerLemmas
+import SpliceLean.LedgerEffect
 import SpliceLean.Stage1.TestTokenV1
+import SpliceLean.Stage1.Lawful
 import SpliceLean.Stage1.Holdings
 import SpliceLean.Stage1.Bodies
 import SpliceLean.Stage1.Ownership

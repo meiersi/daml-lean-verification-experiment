@@ -1,4 +1,4 @@
-import SpliceLean.LedgerLemmas
+import SpliceLean.LedgerEffect
 
 /-!
 # Daml helpers used by the token code
@@ -84,6 +84,26 @@ theorem assertWithinDeadline_ok {name : Text} {t : Time} {u : Unit}
   split at hr
   · simp at hr
   · exact (Update.pure_ok hr).2.1
+
+end
+
+section
+variable {T Ch : Type} [Template T]
+
+theorem lawful_require (msg : Text) (b : Bool) : (require msg b : Ledger.Update T Ch Unit).Lawful := by
+  unfold require; lawful
+
+theorem lawful_requireMatchExpected {α : Type} [DecidableEq α] (desc : Text) (a b : α) :
+    (requireMatchExpected desc a b : Ledger.Update T Ch Unit).Lawful := by
+  unfold requireMatchExpected; lawful
+
+theorem lawful_assertDeadlineExceeded (name : Text) (t : Time) :
+    (assertDeadlineExceeded name t : Ledger.Update T Ch Unit).Lawful := by
+  unfold assertDeadlineExceeded; lawful
+
+theorem lawful_assertWithinDeadline (name : Text) (t : Time) :
+    (assertWithinDeadline name t : Ledger.Update T Ch Unit).Lawful := by
+  unfold assertWithinDeadline; lawful
 
 end
 

@@ -1,4 +1,4 @@
-import SpliceLean.Stage1.TestTokenV1
+import SpliceLean.Stage1.Lawful
 import SpliceLean.LedgerLemmas
 
 /-!
