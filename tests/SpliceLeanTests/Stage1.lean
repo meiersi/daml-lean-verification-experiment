@@ -128,4 +128,15 @@ def createAdminOffer : Commit TestToken Choice := ⟨admin, 0, .create (adminOff
 #guard errorOf (run [createAdminOffer, ⟨bob, 0, .exercise 0 .TransferInstruction_Withdraw [admin]⟩])
   == some "missing authorization (exercise)"
 
+/-! ## `TransferInstruction_Reject` -/
+
+-- The receiver rejects: the offer becomes an unlocked token of the sender's.
+#guard match run [createAdminOffer, ⟨bob, 0, .exercise 0 .TransferInstruction_Reject [bob]⟩] with
+  | .ok s => s.lookup 0 == none && s.lookup 1 == some (tokenOf admin 10)
+  | .error _ => false
+#guard checkDelta [createAdminOffer] ⟨bob, 0, .exercise 0 .TransferInstruction_Reject [bob]⟩ [admin, bob]
+-- Only the receiver can reject.
+#guard errorOf (run [createAdminOffer, ⟨admin, 0, .exercise 0 .TransferInstruction_Reject [admin]⟩])
+  == some "actors are not the controllers"
+
 end Stage1.Tests

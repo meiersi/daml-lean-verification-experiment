@@ -283,3 +283,10 @@ decided and why.
 - **Tooling.** `scripts/pins-regen.py --write` updates the pins' expected
   output. It is only for agreed changes; this one is the agreed Withdraw
   clause.
+
+## 2026-11-15 — Stage 1, choice 3: `TransferInstruction_Reject`
+
+- **Done.** Body, controller (the receiver), the agreed clause (returned
+  token minus offer), the proof (the same as Withdraw's), and tests. The
+  receiver can reject an offer whose sender, here the admin, submits
+  nothing.

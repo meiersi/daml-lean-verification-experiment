@@ -74,6 +74,12 @@ def balanceDelta (s : State) (q : Party) (i : InstrumentId) : Cmd → Decimal
       amountOf q i (.token { holding := { transferHoldingView o.transfer with lock := none } })
         - amountOf q i (.tokenTransferOffer o)
     | _ => 0
+  | .exercise cid .TransferInstruction_Reject _ =>
+    match s.lookup cid with
+    | some (.tokenTransferOffer o) =>
+      amountOf q i (.token { holding := { transferHoldingView o.transfer with lock := none } })
+        - amountOf q i (.tokenTransferOffer o)
+    | _ => 0
 
 theorem balance_eq_sumBy (q : Party) (i : InstrumentId) (s : State) :
     balance q i s = s.sumBy (amountOf q i) := rfl
@@ -96,6 +102,21 @@ theorem exercise_balance {s s₂ : State} {cid : ContractId} {t : TestToken} {ch
     cases t with
     | tokenTransferOffer o =>
       simp only [Choice.body, Choice.consuming, TokenTransferOffer.transferInstruction_withdraw,
+        ite_true] at hb
+      obtain ⟨r, s₁, _, _, hr, hp, -⟩ := Update.bind_ok hb
+      obtain ⟨-, rfl, -⟩ := Update.pure_ok hp
+      obtain ⟨_, s₁', _, _, hc, hp', -⟩ := Update.bind_ok hr
+      obtain ⟨-, rfl, -⟩ := Update.pure_ok hp'
+      obtain ⟨rfl, -⟩ := Update.create_ok hc
+      refine ⟨State.wf_add (State.wf_remove hwf cid) _, fun q i => ?_⟩
+      simp only [balance_eq_sumBy, State.sumBy_add, State.sumBy_remove _ hwf hl, balanceDelta, hl]
+      grind
+    | _ => simp [Choice.body] at hb
+
+  | TransferInstruction_Reject =>
+    cases t with
+    | tokenTransferOffer o =>
+      simp only [Choice.body, Choice.consuming, TokenTransferOffer.transferInstruction_reject,
         ite_true] at hb
       obtain ⟨r, s₁, _, _, hr, hp, -⟩ := Update.bind_ok hb
       obtain ⟨-, rfl, -⟩ := Update.pure_ok hp

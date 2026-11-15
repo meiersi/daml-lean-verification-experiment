@@ -140,13 +140,15 @@ def transferHoldingView (transfer : Transfer) : HoldingView where
 
 /-- The choices of the three templates, other than `Archive`, with their
 arguments (without `extraArgs`, stripped in the Stage 1 Daml). Mirrored so far:
-`TransferFactory_PublicFetch`, `TransferInstruction_Withdraw`.
+`TransferFactory_PublicFetch`, `TransferInstruction_Withdraw`, `TransferInstruction_Reject`.
 Daml: splice/token-standard/splice-api-token-transfer-instruction-v1/daml/Splice/Api/Token/TransferInstructionV1.daml:L200-L212 -/
 inductive Choice where
   /-- TI:200 -/
   | TransferFactory_PublicFetch (expectedAdmin : Party) (actor : Party)
   /-- TI:149 -/
   | TransferInstruction_Withdraw
+  /-- TI:138 -/
+  | TransferInstruction_Reject
   deriving DecidableEq, Repr
 
 /-- The commands, actions and states of Stage 1.
@@ -195,12 +197,22 @@ def TokenTransferOffer.transferInstruction_withdraw (offer : TokenTransferOffer)
     (.token { holding := { transferHoldingView offer.transfer with lock := none } })
   pure { output := .TransferInstructionResult_Failed, senderChangeCids := [.TokenCid tokenCid] }
 
+/-- `TransferInstruction_Reject` on `TokenTransferOffer`: return the offered
+amount to the sender, unlocked.
+Daml: splice/token-standard/examples/splice-test-token-v1/daml/Splice/Testing/Tokens/TestTokenV1.daml:L72-L78 -/
+def TokenTransferOffer.transferInstruction_reject (offer : TokenTransferOffer) :
+    Update TransferInstructionResult := do
+  let tokenCid ← Ledger.Update.create (Ch := Choice)
+    (.token { holding := { transferHoldingView offer.transfer with lock := none } })
+  pure { output := .TransferInstructionResult_Failed, senderChangeCids := [.TokenCid tokenCid] }
+
 /-- The controllers of each choice (TI's `controller` clauses), on the template
 that has it; none (so the exercise fails) on any other template.
 Daml: splice/token-standard/splice-api-token-transfer-instruction-v1/daml/Splice/Api/Token/TransferInstructionV1.daml:L211 -/
 def Choice.controllers : TestToken → Choice → List Party
   | .tokenRules _, .TransferFactory_PublicFetch _ actor => [actor]  -- TI:211
   | .tokenTransferOffer o, .TransferInstruction_Withdraw => [o.transfer.sender]  -- TI:154
+  | .tokenTransferOffer o, .TransferInstruction_Reject => [o.transfer.receiver]  -- TI:146
   | _, _ => []
 
 /-- Whether each choice is consuming (TI's choice declarations).
@@ -208,6 +220,7 @@ Daml: splice/token-standard/splice-api-token-transfer-instruction-v1/daml/Splice
 def Choice.consuming : Choice → Bool
   | .TransferFactory_PublicFetch .. => false  -- TI:200, nonconsuming
   | .TransferInstruction_Withdraw => true     -- TI:149
+  | .TransferInstruction_Reject => true       -- TI:138
 
 /-- The body of each choice, on the template that has it; on any other
 template the exercise fails, as a wrongly typed exercise does in Daml.
@@ -219,6 +232,9 @@ def Choice.body (_self : ContractId) : TestToken → Choice → Update Unit
     pure ()
   | .tokenTransferOffer o, .TransferInstruction_Withdraw => do
     let _ ← o.transferInstruction_withdraw
+    pure ()
+  | .tokenTransferOffer o, .TransferInstruction_Reject => do
+    let _ ← o.transferInstruction_reject
     pure ()
   | _, _ => Ledger.Update.fail "wrongly typed contract"
 

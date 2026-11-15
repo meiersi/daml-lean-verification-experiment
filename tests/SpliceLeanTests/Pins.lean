@@ -58,6 +58,17 @@ fun s q i x =>
                 { owner := __src.owner, instrumentId := __src.instrumentId, amount := __src.amount, lock := none } }) -
         Stage1.amountOf q i (Stage1.TestToken.tokenTransferOffer o)
     | x => 0
+  | Ledger.Cmd.exercise cid Stage1.Choice.TransferInstruction_Reject actors =>
+    match Ledger.State.lookup s cid with
+    | some (Stage1.TestToken.tokenTransferOffer o) =>
+      Stage1.amountOf q i
+          (Stage1.TestToken.token
+            {
+              holding :=
+                have __src := Stage1.transferHoldingView o.transfer;
+                { owner := __src.owner, instrumentId := __src.instrumentId, amount := __src.amount, lock := none } }) -
+        Stage1.amountOf q i (Stage1.TestToken.tokenTransferOffer o)
+    | x => 0
 -/
 #guard_msgs in
 #print Stage1.balanceDelta
