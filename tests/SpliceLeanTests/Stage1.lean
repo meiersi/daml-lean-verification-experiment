@@ -139,4 +139,22 @@ def createAdminOffer : Commit TestToken Choice := ⟨admin, 0, .create (adminOff
 #guard errorOf (run [createAdminOffer, ⟨admin, 0, .exercise 0 .TransferInstruction_Reject [admin]⟩])
   == some "actors are not the controllers"
 
+/-! ## `TransferInstruction_Accept` -/
+
+-- The receiver accepts: bob gets the offered 10, the admin's balance drops
+-- by 10, in a commit the admin did not submit.
+#guard match run [createAdminOffer, ⟨bob, 0, .exercise 0 .TransferInstruction_Accept [bob]⟩] with
+  | .ok s => s.lookup 0 == none && s.lookup 1 == some (tokenOf bob 10) &&
+      balance admin instrId s == 0 && balance bob instrId s == 10
+  | .error _ => false
+#guard checkDelta [createAdminOffer] ⟨bob, 0, .exercise 0 .TransferInstruction_Accept [bob]⟩ [admin, bob, alice]
+-- Only the receiver can accept.
+#guard errorOf (run [createAdminOffer, ⟨alice, 0, .exercise 0 .TransferInstruction_Accept [alice]⟩])
+  == some "actors are not the controllers"
+-- No deadline check (left out of the statement, as decided): accepting at
+-- ledger time 1000, after `executeBefore` = 100, succeeds.
+#guard match run [createAdminOffer, ⟨bob, 1000, .exercise 0 .TransferInstruction_Accept [bob]⟩] with
+  | .ok s => balance bob instrId s == 10
+  | .error _ => false
+
 end Stage1.Tests

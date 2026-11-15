@@ -290,3 +290,11 @@ decided and why.
   token minus offer), the proof (the same as Withdraw's), and tests. The
   receiver can reject an offer whose sender, here the admin, submits
   nothing.
+
+## 2026-11-15 — Stage 1, choice 4: `TransferInstruction_Accept`
+
+- **Done.** Body, controller (the receiver), the agreed clause (receiver's
+  token minus offer), proof and tests. A Lean test now shows the property's
+  substance: in a commit submitted by bob alone, the admin's balance falls by
+  the offered amount and bob's rises by it. Another test mirrors the Daml
+  finding: accepting after `executeBefore` succeeds.
