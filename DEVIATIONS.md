@@ -126,3 +126,21 @@ No property is proved yet, so every entry's effect is "none so far".
 - **Classification.** Under-approximation.
 - **Effect.** None so far. Properties proved under D9 say nothing yet about
   commits with several requesters.
+
+## D10. Commits have a single root command
+
+- **What.** `Commit.cmd : Cmd`. A transaction is one root action with its
+  consequences. Daml commits may submit several commands, one root action
+  each, executed atomically.
+- **Why.** Maintainer decision (2026-11-15), to simplify.
+- **Classification.** Exact for reachable states. A commit with root commands
+  `c₁ … cₙ` succeeds from `s` exactly when the commits `c₁`, …, `cₙ` (same
+  requester, same ledger time) succeed in sequence from `s`, and it reaches
+  the same final state. `exec` is sequential, with the same environment for
+  every root, and ids come from one counter. The intermediate states are
+  extra reachable states of the single-command model. Not proved; the
+  argument is the definition of the multi-command `exec` at commit
+  `cf51f0b`. A property of single transitions, such as ownership, does not
+  carry over to a multi-command transition without composing it.
+- **Effect.** None so far.
+

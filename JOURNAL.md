@@ -186,3 +186,13 @@ decided and why.
   together. Only the admin mints, to itself; tokens reach others by transfer.
   The Lean happy-path test will start that way.
 - **Awaiting review:** the revised statement and its definitions.
+
+## 2026-11-15 — Stage 1, step 3c: single-command commits (REVIEW POINT)
+
+- **Decided (maintainer).** Commits have a single root command.
+- **Done.** `Commit.cmd : Cmd`. `applyCommit` is `exec1` with the requester
+  as authorizer, and returns one root `Action`. The list-level `exec` is
+  gone. The statement takes `tx : Action`. DEVIATIONS D10: exact for
+  reachable states, since several root commands are the same as consecutive
+  single-command commits. Not proved.
+- **Awaiting review:** the statement as revised.

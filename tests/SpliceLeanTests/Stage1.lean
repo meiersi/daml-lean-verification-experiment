@@ -30,7 +30,7 @@ def run (cs : List (Commit TestToken Choice)) : Except Daml.Text State :=
 
 /-- The transaction of the last commit, after running the others. -/
 def txOf (before : List (Commit TestToken Choice)) (c : Commit TestToken Choice) :
-    Except Daml.Text (List Action) := do
+    Except Daml.Text Action := do
   let s ← run before
   return (← applyCommit s c).2
 
@@ -40,7 +40,7 @@ def errorOf {α} : Except Daml.Text α → Option Daml.Text
 
 /-- The admin mints to itself. -/
 def adminMint (amount : Daml.Decimal) : Commit TestToken Choice :=
-  ⟨admin, 0, [.create (tokenOf admin amount)]⟩
+  ⟨admin, 0, .create (tokenOf admin amount)⟩
 
 -- The admin can mint to itself; the token is active under id 0.
 #guard match run [adminMint 1000] with
@@ -48,21 +48,21 @@ def adminMint (amount : Daml.Decimal) : Commit TestToken Choice :=
   | .error _ => false
 
 -- Nobody can mint to alice alone: alice and the admin are both signatories.
-#guard errorOf (run [⟨alice, 0, [.create (tokenOf alice 1000)]⟩]) == some "missing authorization (create)"
-#guard errorOf (run [⟨admin, 0, [.create (tokenOf alice 1000)]⟩]) == some "missing authorization (create)"
+#guard errorOf (run [⟨alice, 0, .create (tokenOf alice 1000)⟩]) == some "missing authorization (create)"
+#guard errorOf (run [⟨admin, 0, .create (tokenOf alice 1000)⟩]) == some "missing authorization (create)"
 
 -- `ensure`: no non-positive amounts.
-#guard errorOf (run [⟨admin, 0, [.create (tokenOf admin 0)]⟩]) == some "template precondition violated"
+#guard errorOf (run [⟨admin, 0, .create (tokenOf admin 0)⟩]) == some "template precondition violated"
 
 -- The admin can archive its own token; bob cannot, whatever actors he names.
-#guard match run [adminMint 1000, ⟨admin, 0, [.archive 0 [admin]]⟩] with
+#guard match run [adminMint 1000, ⟨admin, 0, .archive 0 [admin]⟩] with
   | .ok s => s.active.isEmpty
   | .error _ => false
-#guard errorOf (run [adminMint 1000, ⟨bob, 0, [.archive 0 [bob]]⟩]) == some "actors are not the controllers"
-#guard errorOf (run [adminMint 1000, ⟨bob, 0, [.archive 0 [admin]]⟩]) == some "missing authorization (archive)"
+#guard errorOf (run [adminMint 1000, ⟨bob, 0, .archive 0 [bob]⟩]) == some "actors are not the controllers"
+#guard errorOf (run [adminMint 1000, ⟨bob, 0, .archive 0 [admin]⟩]) == some "missing authorization (archive)"
 
--- No double spend: an archived token cannot be archived again.
-#guard errorOf (run [adminMint 1000, ⟨admin, 0, [.archive 0 [admin], .archive 0 [admin]]⟩])
+-- No double spend: an archived token cannot be archived again (in a later commit).
+#guard errorOf (run [adminMint 1000, ⟨admin, 0, .archive 0 [admin]⟩, ⟨admin, 0, .archive 0 [admin]⟩])
   == some "contract not active"
 
 /-! ## The definitions of the proposed ownership statement, on real transitions -/

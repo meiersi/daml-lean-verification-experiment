@@ -44,8 +44,8 @@ def nodes : List Action → List Action
 
 /-- The holdings the transaction creates as `Token`s, as views.
 Spec: cf-docs/docs-main/overview/reference/ledger-model-detailed.mdx:L61 -/
-def createdTokens (tx : List Action) : List HoldingView :=
-  (nodes tx).filterMap fun
+def createdTokens (tx : Action) : List HoldingView :=
+  (nodes [tx]).filterMap fun
     | .create _ (.token t) => some t.holding
     | _ => none
 
@@ -70,7 +70,7 @@ such that:
    each paid to its receiver.
 
 Model: the ownership property of EXPERIMENT.md, awaiting review -/
-theorem ownership (p : Party) {s s' : State} {c : Commit TestToken Choice} {tx : List Action}
+theorem ownership (p : Party) {s s' : State} {c : Commit TestToken Choice} {tx : Action}
     (_hs : Reachable TestToken Choice s) (hc : applyCommit s c = .ok (s', tx))
     (hp : c.requester ≠ p) :
     ∃ accepted rejected : List Transfer,

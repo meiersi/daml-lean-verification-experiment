@@ -18,12 +18,13 @@ the ledger: the model corresponds to a fixed package vetting state in which
 only the target packages are vetted (maintainer decision 2026-11-15;
 DEVIATIONS.md, D8).
 
-**Single-requester commits.** Every commit has exactly one requester
-(maintainer decision 2026-11-15; DEVIATIONS.md, D9).
+**Single-requester, single-command commits.** Every commit has exactly one
+requester and one root command (maintainer decisions 2026-11-15;
+DEVIATIONS.md, D9 and D10).
 
-**What is checked, and where.** A commit is a list of commands (`Cmd`). The
-function `exec` runs them in order against the active contracts, and produces
-the transaction (`Action`s, LM "Actions") or fails. It checks:
+**What is checked, and where.** A commit is one command (`Cmd`). The function
+`exec1` runs it against the active contracts, and produces the transaction (a
+single root `Action`, LM "Actions") or fails. It checks:
 
 * *consistency* (LM "Consistency"): every used contract is active, and a
   consuming exercise archives its contract before its consequences run (LM
@@ -35,7 +36,7 @@ the transaction (`Action`s, LM "Actions") or fails. It checks:
   node are in its authorization context, which is the requester at the root
   and the actors plus the input contract's signatories below an exercise.
 
-The commands check the root actions (`exec1`); the bodies check their own
+The command checks the root action (`exec1`); the bodies check their own
 actions through the `Update` primitives (`create`, `fetch`, `archive`). Both
 apply the same rule (LM "Required authorizers").
 -/
@@ -213,7 +214,7 @@ class Choices (T Ch : Type) where
   consuming : Ch → Bool
   body : ContractId → T → Ch → Update T Ch Unit
 
-/-- A command of a commit: a root action to perform. An exercise names its
+/-- The command of a commit: the root action to perform. An exercise names its
 choice; its consequences are computed by the mirrored code.
 Spec: canton/community/daml-lf/spec/transaction.rst -/
 inductive Cmd (T Ch : Type) where
@@ -265,41 +266,30 @@ def exec1 (e : Env) (s : State T) : Cmd T Ch → Except Text (State T × Action 
         | .ok ((), s₂, as) =>
           .ok (s₂, .exercise cid c (.choice ch) actors (Choices.consuming (T := T) ch) as)
 
-/-- Execute a list of commands in order: the root actions of a transaction.
-Spec: cf-docs/docs-main/overview/reference/ledger-model-detailed.mdx:L124-L126 -/
-def exec (e : Env) (s : State T) : List (Cmd T Ch) → Except Text (State T × List (Action T Ch))
-  | [] => .ok (s, [])
-  | c :: cs =>
-    match exec1 e s c with
-    | .error err => .error err
-    | .ok (s₁, a) => match exec e s₁ cs with
-      | .error err => .error err
-      | .ok (s₂, as) => .ok (s₂, a :: as)
-
 end Exec
 
 /-- A commit: its single requester (the `actAs` party; DEVIATIONS.md, D9), the
-ledger time it runs at, and its commands.
+ledger time it runs at, and its single command (D10).
 Spec: cf-docs/docs-main/overview/reference/ledger-model-detailed.mdx:L162 -/
 structure Commit (T Ch : Type) where
   requester : Party
   now : Time
-  cmds : List (Cmd T Ch)
+  cmd : Cmd T Ch
   deriving Repr
 
-/-- Apply a commit: the requester authorizes the root actions. The result is
-the new ledger state and the transaction.
+/-- Apply a commit: the requester authorizes the root action. The result is
+the new ledger state and the transaction, a single root action.
 Spec: cf-docs/docs-main/overview/reference/ledger-model-detailed.mdx:L749-L751 -/
 def applyCommit {T Ch : Type} [Template T] [Choices T Ch] (s : State T) (c : Commit T Ch) :
-    Except Text (State T × List (Action T Ch)) :=
-  exec ⟨[c.requester], c.now⟩ s c.cmds
+    Except Text (State T × Action T Ch) :=
+  exec1 ⟨[c.requester], c.now⟩ s c.cmd
 
 /-- The ledger states that any sequence of valid commits, by any requesters,
 can reach from the empty ledger.
 Spec: cf-docs/docs-main/overview/reference/ledger-model-detailed.mdx:L853-L866 -/
 inductive Reachable (T Ch : Type) [Template T] [Choices T Ch] : State T → Prop where
   | empty : Reachable T Ch State.empty
-  | step {s s' : State T} {tx : List (Action T Ch)} (c : Commit T Ch) :
+  | step {s s' : State T} {tx : Action T Ch} (c : Commit T Ch) :
       Reachable T Ch s → applyCommit s c = .ok (s', tx) → Reachable T Ch s'
 
 end Ledger

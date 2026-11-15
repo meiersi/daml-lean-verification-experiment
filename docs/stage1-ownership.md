@@ -14,12 +14,13 @@ After review (2026-11-15), the maintainer asked for three changes:
 
 - a constraint on state transitions (ACS before, transaction, ACS after);
 - a closed package set (DEVIATIONS.md, D8);
-- single-requester commits (D9).
+- single-requester commits (D9);
+- and then single-command commits (D10).
 
 ## The statement
 
 ```lean
-theorem ownership (p : Party) {s s' : State} {c : Commit TestToken Choice} {tx : List Action}
+theorem ownership (p : Party) {s s' : State} {c : Commit TestToken Choice} {tx : Action}
     (_hs : Reachable TestToken Choice s) (hc : applyCommit s c = .ok (s', tx))
     (hp : c.requester ≠ p) :
     ∃ accepted rejected : List Transfer,
@@ -61,9 +62,9 @@ nothing.
 | Definition | File | What it says |
 |---|---|---|
 | `Reachable` | Ledger | from the empty ledger, by any sequence of commits that `applyCommit` accepts, by any requesters |
-| `Commit`, `applyCommit`, `exec`, `exec1`, `Cmd` | Ledger | a commit has one requester, a ledger time and commands. `exec` runs the commands in order, checking consistency (used contracts are active), conformance (`ensure`; exercises have the choice's controllers as actors and run the mirrored body) and authorization (required authorizers are in the authorization context: the requester for root actions, and below an exercise its actors plus the input contract's signatories) |
+| `Commit`, `applyCommit`, `exec1`, `Cmd` | Ledger | a commit has one requester, a ledger time and one command. `exec1` runs it, producing a single root action and checking consistency (used contracts are active), conformance (`ensure`; exercises have the choice's controllers as actors and run the mirrored body) and authorization (required authorizers are in the authorization context: the requester for root actions, and below an exercise its actors plus the input contract's signatories) |
 | `Update.create`, `.fetch`, `.archive` | Ledger | the same checks, for the actions of choice bodies |
-| `State`, `Action` | Ledger | the ACS (active contracts and the next fresh id), and transaction trees |
+| `State`, `Action` | Ledger | the ACS (active contracts and the next fresh id), and the transaction: one root action with its consequences |
 | `holdingView?`, `holdingsOf` | Ownership | a holding is a `Token` (view: its `holding`) or a `TokenTransferOffer` (view: `transferHoldingView`, whose owner is the sender), following the closed `Holding` interface. `p`'s holdings are the views in the ACS whose owner is `p` |
 | `nodes`, `createdTokens` | Ownership | the transaction's nodes in execution order, and the views of the `Token`s it creates |
 | `settledHolding` | Ownership | an unlocked holding of a transfer's instrument and amount for a given owner |
