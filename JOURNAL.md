@@ -697,3 +697,18 @@ decided and why.
   - The token's V1 transfer tests (`TestTransferInstructionV1.daml`) submit
     as the sender alone: single-requester commits (D9) suffice.
 - **Next (review point):** what replaces the custom authorization.
+
+## 2026-11-15 — Decided: V2 authorization replacement; groundwork first
+
+- **Decided (maintainer).** "Yes for authorization and groundwork."
+  - Stage 2 keeps TestTokenV2's five transfer-instruction transitions and
+    replaces `AccountConfig` with "an account is controlled by its owner
+    alone": regular accounts have no provider; each account authorisation
+    is its owner acting; the mint account (no owner) stays for minting by
+    offer.
+  - Before mirroring V2: the groundwork from the Stage 1 review.
+- **Plan.** (1) Daml helpers and their lemmas to `SpliceLean/Daml/`;
+  (2) a generic effect of `Update` runs in the ledger model (ACS after =
+  ACS before + created − consumed, read off the actions), proved once for
+  the primitives and for sequencing, and lifted to commits; (3) Stage 1's
+  proofs moved onto it, pinned statements unchanged.
