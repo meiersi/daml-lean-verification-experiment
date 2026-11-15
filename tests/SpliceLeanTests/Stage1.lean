@@ -163,4 +163,99 @@ def createAdminOffer : Commit TestToken Choice := ⟨admin, 0, .create (adminOff
 #guard errorOf (run [createAdminOffer, ⟨admin, 0, .exercise 0 (.TransferInstruction_Update []) [admin]⟩])
   == some "V1.TransferInstruction_Update: not supported by TokenTransferOffer"
 
+/-! ## `TransferFactory_Transfer`, and the happy path of a transfer
+
+Following the ported Daml tests (`daml/stage1/.../TestTransferInstructionV1.daml`).
+Their `setupTest` mints 1000 to alice with a two-party commit, which
+single-requester commits cannot do (DEVIATIONS.md, D9). Here the admin mints
+1000 to itself and transfers them to alice, who accepts. That runs the whole
+transfer path once already. -/
+
+def now : Daml.Time := 50
+
+def transferSpec (sender receiver : Daml.Party) (amount : Daml.Decimal) (inputs : List HoldingCid) :
+    Transfer :=
+  ⟨sender, receiver, amount, instrId, 0, 100, inputs⟩
+
+def transferCmd (sender : Daml.Party) (t : Transfer) : Commit TestToken Choice :=
+  ⟨sender, now, .exercise 0 (.TransferFactory_Transfer admin t) [sender]⟩
+
+/-- `setupTest`: rules (id 0); the admin's 1000 (id 1); its transfer to alice
+(the offer is id 2); alice accepts (her token is id 3). -/
+def setup : List (Commit TestToken Choice) :=
+  [ createRules, adminMint 1000,
+    transferCmd admin (transferSpec admin alice 1000 [.TokenCid 1]),
+    ⟨alice, now, .exercise 2 .TransferInstruction_Accept [alice]⟩ ]
+
+#guard match run setup with
+  | .ok s => balance alice instrId s == 1000 && balance admin instrId s == 0 &&
+      s.lookup 3 == some (tokenOf alice 1000)
+  | .error _ => false
+
+/-- `transferV1`: alice sends bob 10, funded by her holding (id 3). -/
+def transferV1 : Transfer := transferSpec alice bob 10 [.TokenCid 3]
+
+-- test_transfer_AcceptV1: the offer (id 5) and alice's change of 990 (id 4);
+-- then bob accepts, and the holding changes owner.
+#guard match run (setup ++ [transferCmd alice transferV1]) with
+  | .ok s => s.lookup 4 == some (tokenOf alice 990) &&
+      s.lookup 5 == some (.tokenTransferOffer ⟨transferV1⟩) &&
+      balance alice instrId s == 1000 && balance bob instrId s == 0
+  | .error _ => false
+#guard match run (setup ++ [transferCmd alice transferV1, ⟨bob, now, .exercise 5 .TransferInstruction_Accept [bob]⟩]) with
+  | .ok s => s.lookup 6 == some (tokenOf bob 10) &&
+      balance alice instrId s == 990 && balance bob instrId s == 10
+  | .error _ => false
+-- Every step of the way, balances change by exactly `balanceDelta`.
+#guard checkDelta setup (transferCmd alice transferV1) [admin, alice, bob]
+#guard checkDelta (setup ++ [transferCmd alice transferV1])
+  ⟨bob, now, .exercise 5 .TransferInstruction_Accept [bob]⟩ [admin, alice, bob]
+
+-- test_transfer_RejectV1 and test_transfer_WithdrawV1: alice gets 10 back.
+#guard match run (setup ++ [transferCmd alice transferV1, ⟨bob, now, .exercise 5 .TransferInstruction_Reject [bob]⟩]) with
+  | .ok s => balance alice instrId s == 1000 && balance bob instrId s == 0
+  | .error _ => false
+#guard match run (setup ++ [transferCmd alice transferV1, ⟨alice, now, .exercise 5 .TransferInstruction_Withdraw [alice]⟩]) with
+  | .ok s => balance alice instrId s == 1000 && (s.lookup 6 == some (tokenOf alice 10))
+  | .error _ => false
+
+-- test_transfer_singleStep_selfTransfer: completed at once, no offer.
+#guard match run (setup ++ [transferCmd alice { transferV1 with receiver := alice }]) with
+  | .ok s => s.lookup 5 == some (tokenOf alice 10) && balance alice instrId s == 1000
+  | .error _ => false
+#guard checkDelta setup (transferCmd alice { transferV1 with receiver := alice }) [admin, alice, bob]
+
+-- The negative tests.
+def transferError (t : Transfer) : Option Daml.Text := errorOf (run (setup ++ [transferCmd alice t]))
+-- test_transfer_TransferV1_cannotUseLockedHoldings: an offer is a locked holding.
+#guard errorOf (run (setup ++ [transferCmd alice transferV1,
+    transferCmd alice (transferSpec alice bob 5 [.TokenTransferOfferCid 5])]))
+  == some "'holding.lock' is not equal to 'expected value'."
+-- test_transfer_TransferV1_wrongInstrumentId
+#guard transferError { transferV1 with instrumentId := ⟨admin, "X2"⟩ }
+  == some "'holding.instrumentId' is not equal to 'expected value'."
+-- test_transfer_TransferV1_inputHoldingCids_noneGiven and _insufficientFunds
+#guard transferError { transferV1 with inputHoldingCids := [] }
+  == some "'input amount' is less than 'transfer.amount'."
+#guard transferError { transferV1 with amount := 1001 }
+  == some "'input amount' is less than 'transfer.amount'."
+-- test_transfer_TransferV1_inputHoldingCids_wrongOwner: the rules token is
+-- not a holding; the admin's spent token is gone; bob's would be the wrong owner.
+#guard transferError { transferV1 with inputHoldingCids := [.TokenCid 1] } == some "contract not active"
+-- test_transfer_TransferV1_inputHoldingCids_wrongAdmin
+#guard transferError { transferV1 with instrumentId := ⟨bob, "X1"⟩ }
+  == some "The requirement 'Instrument-admin must match the factory' was not met."
+-- test_transfer_amount_negative
+#guard transferError { transferV1 with amount := -1 }
+  == some "The requirement 'Amount must be positive' was not met."
+-- test_transfer_requestedAt and test_transfer_executeBefore
+#guard transferError { transferV1 with requestedAt := 60 }
+  == some "Ledger time is strictly before deadline 'Transfer.requestedAt'"
+#guard transferError { transferV1 with executeBefore := 50 }
+  == some "Ledger time is at or past deadline 'Transfer.executeBefore'"
+-- Only the sender can instruct; a duplicate input fails (archived on first use).
+#guard errorOf (run (setup ++ [⟨bob, now, .exercise 0 (.TransferFactory_Transfer admin transferV1) [alice]⟩]))
+  == some "missing authorization (exercise)"
+#guard transferError { transferV1 with inputHoldingCids := [.TokenCid 3, .TokenCid 3] } == some "contract not active"
+
 end Stage1.Tests

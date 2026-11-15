@@ -141,7 +141,8 @@ def transferHoldingView (transfer : Transfer) : HoldingView where
 /-- The choices of the three templates, other than `Archive`, with their
 arguments (without `extraArgs`, stripped in the Stage 1 Daml). Mirrored so far:
 `TransferFactory_PublicFetch`, `TransferInstruction_Withdraw`, `TransferInstruction_Reject`,
-`TransferInstruction_Accept`, `TransferInstruction_Update`.
+`TransferInstruction_Accept`, `TransferInstruction_Update`,
+`TransferFactory_Transfer`: all of them.
 Daml: splice/token-standard/splice-api-token-transfer-instruction-v1/daml/Splice/Api/Token/TransferInstructionV1.daml:L200-L212 -/
 inductive Choice where
   /-- TI:200 -/
@@ -154,6 +155,8 @@ inductive Choice where
   | TransferInstruction_Accept
   /-- TI:157 -/
   | TransferInstruction_Update (extraActors : List Party)
+  /-- TI:181 -/
+  | TransferFactory_Transfer (expectedAdmin : Party) (transfer : Transfer)
   deriving DecidableEq, Repr
 
 /-- The commands, actions and states of Stage 1.
@@ -228,6 +231,115 @@ def TokenTransferOffer.transferInstruction_update (_offer : TokenTransferOffer) 
     Update TransferInstructionResult :=
   Ledger.Update.fail "V1.TransferInstruction_Update: not supported by TokenTransferOffer"
 
+-- Requirement helpers (U, and DA.Assert)
+
+/-- Fail with the same message as U's `require` unless the condition holds.
+Daml: splice/token-standard/splice-token-standard-utils/daml/Splice/TokenStandard/Utils/Internal/Choices.daml:L58-L60 -/
+def require (msg : Text) (invariant : Bool) : Update Unit :=
+  if invariant then pure ()
+  else Ledger.Update.fail ("The requirement '" ++ msg ++ "' was not met.")
+
+/-- U's `requireMatchExpected (desc, actual) expected`. The message is the
+first line of U's; the shown values are omitted (DEVIATIONS.md, D11).
+Daml: splice/token-standard/splice-token-standard-utils/daml/Splice/TokenStandard/Utils/Internal/Choices.daml:L127-L128 -/
+def requireMatchExpected {α : Type} [DecidableEq α] (desc : Text) (actual expected : α) :
+    Update Unit :=
+  if actual = expected then pure ()
+  else Ledger.Update.fail ("'" ++ desc ++ "' is not equal to 'expected value'.")
+
+/-- `assertDeadlineExceeded`: fail unless the ledger time is at or after the
+deadline.
+Daml: daml/sdk/compiler/damlc/daml-stdlib-src/DA/Assert.daml:L78-L86 -/
+def assertDeadlineExceeded (name : Text) (deadline : Time) : Update Unit := do
+  let exceeded ← Ledger.Update.isLedgerTimeGE deadline
+  if exceeded then pure ()
+  else Ledger.Update.fail ("Ledger time is strictly before deadline '" ++ name ++ "'")
+
+/-- `assertWithinDeadline`: fail if the ledger time is at or after the
+deadline.
+Daml: daml/sdk/compiler/damlc/daml-stdlib-src/DA/Assert.daml:L66-L74 -/
+def assertWithinDeadline (name : Text) (deadline : Time) : Update Unit := do
+  let exceeded ← Ledger.Update.isLedgerTimeGE deadline
+  if exceeded then Ledger.Update.fail ("Ledger time is at or past deadline '" ++ name ++ "'")
+  else pure ()
+
+-- Holdings (closed `Holding` interface)
+
+/-- `fetch` on a `ContractId Holding`, then `view`, closed over the two
+implementations.
+Daml: splice/token-standard/examples/splice-test-token-v1/daml/Splice/Testing/Tokens/TestTokenV1.daml:L262-L263 -/
+def fetchHoldingView : HoldingCid → Update HoldingView
+  | .TokenCid cid => do
+    match ← Ledger.Update.fetch (Ch := Choice) cid with
+    | .token t => pure t.holding
+    | _ => Ledger.Update.fail "wrongly typed contract"
+  | .TokenTransferOfferCid cid => do
+    match ← Ledger.Update.fetch (Ch := Choice) cid with
+    | .tokenTransferOffer o => pure (transferHoldingView o.transfer)
+    | _ => Ledger.Update.fail "wrongly typed contract"
+
+/-- `archive` on a `ContractId Holding`. The template is not checked again:
+the code archives only ids it has just fetched with `fetchHoldingView`.
+Daml: splice/token-standard/examples/splice-test-token-v1/daml/Splice/Testing/Tokens/TestTokenV1.daml:L267 -/
+def archiveHolding : HoldingCid → Update Unit
+  | .TokenCid cid => Ledger.Update.archive cid
+  | .TokenTransferOfferCid cid => Ledger.Update.archive cid
+
+/-- The `forA` loop of `consumeHoldingAmount`, by recursion: fetch each input,
+check owner, instrument and lock, archive it, and collect its amount.
+Daml: splice/token-standard/examples/splice-test-token-v1/daml/Splice/Testing/Tokens/TestTokenV1.daml:L261-L268 -/
+def consumeInputs (sender : Party) (instrumentId : InstrumentId) :
+    List HoldingCid → Update (List Decimal)
+  | [] => pure []
+  | cid :: cids => do
+    let holdingView ← fetchHoldingView cid
+    requireMatchExpected "holding owner" holdingView.owner sender
+    requireMatchExpected "holding.instrumentId" holdingView.instrumentId instrumentId
+    requireMatchExpected "holding.lock" holdingView.lock none
+    archiveHolding cid
+    let amounts ← consumeInputs sender instrumentId cids
+    pure (holdingView.amount :: amounts)
+
+/-- Consume the inputs, and create the change for the sender, if any. The
+result is `ContractId Token`; in T it is the same contract as a
+`ContractId Holding`.
+Daml: splice/token-standard/examples/splice-test-token-v1/daml/Splice/Testing/Tokens/TestTokenV1.daml:L259-L280 -/
+def consumeHoldingAmount (sender : Party) (inputCids : List HoldingCid) (amount : Decimal)
+    (instrumentId : InstrumentId) : Update (Option ContractId) := do
+  let inputAmounts ← consumeInputs sender instrumentId inputCids
+  let totalAmount := inputAmounts.sum
+  if !decide (totalAmount ≥ amount) then
+    Ledger.Update.fail "'input amount' is less than 'transfer.amount'."
+  else do
+    let remainder := totalAmount - amount
+    if remainder = 0 then pure none
+    else do
+      let cid ← Ledger.Update.create (Ch := Choice)
+        (.token { holding := { owner := sender, amount := remainder, instrumentId, lock := none } })
+      pure (some cid)
+
+/-- `TransferFactory_Transfer` on `TokenRules`: validate the transfer, consume
+the inputs, and create a self-transfer token or an offer.
+Daml: splice/token-standard/examples/splice-test-token-v1/daml/Splice/Testing/Tokens/TestTokenV1.daml:L164-L198 -/
+def TokenRules.transferFactory_transfer (rules : TokenRules) (expectedAdmin : Party)
+    (transfer : Transfer) : Update TransferInstructionResult := do
+  requireMatchExpected "expectedAdmin" expectedAdmin rules.admin
+  require "Instrument-admin must match the factory" (transfer.instrumentId.admin == rules.admin)
+  require "Amount must be positive" (decide (transfer.amount > 0))
+  assertDeadlineExceeded "Transfer.requestedAt" transfer.requestedAt
+  assertWithinDeadline "Transfer.executeBefore" transfer.executeBefore
+  let optSenderChangeCid ← consumeHoldingAmount transfer.sender transfer.inputHoldingCids
+    transfer.amount transfer.instrumentId
+  let senderChangeCids := (optSenderChangeCid.map HoldingCid.TokenCid).toList
+  if transfer.receiver = transfer.sender then do
+    let splitCid ← Ledger.Update.create (Ch := Choice)
+      (.token { holding := { transferHoldingView transfer with lock := none } })
+    pure { senderChangeCids,
+            output := .TransferInstructionResult_Completed [.TokenCid splitCid] }
+  else do
+    let instrCid ← Ledger.Update.create (Ch := Choice) (.tokenTransferOffer { transfer })
+    pure { senderChangeCids, output := .TransferInstructionResult_Pending instrCid }
+
 /-- The controllers of each choice (TI's `controller` clauses), on the template
 that has it; none (so the exercise fails) on any other template.
 Daml: splice/token-standard/splice-api-token-transfer-instruction-v1/daml/Splice/Api/Token/TransferInstructionV1.daml:L211 -/
@@ -238,6 +350,7 @@ def Choice.controllers : TestToken → Choice → List Party
   | .tokenTransferOffer o, .TransferInstruction_Accept => [o.transfer.receiver]  -- TI:135
   | .tokenTransferOffer o, .TransferInstruction_Update extraActors =>
     o.transfer.instrumentId.admin :: extraActors  -- TI:167
+  | .tokenRules _, .TransferFactory_Transfer _ transfer => [transfer.sender]  -- TI:197
   | _, _ => []
 
 /-- Whether each choice is consuming (TI's choice declarations).
@@ -248,6 +361,7 @@ def Choice.consuming : Choice → Bool
   | .TransferInstruction_Reject => true       -- TI:138
   | .TransferInstruction_Accept => true       -- TI:123
   | .TransferInstruction_Update .. => true    -- TI:157
+  | .TransferFactory_Transfer .. => false     -- TI:181, nonconsuming
 
 /-- The body of each choice, on the template that has it; on any other
 template the exercise fails, as a wrongly typed exercise does in Daml.
@@ -268,6 +382,9 @@ def Choice.body (_self : ContractId) : TestToken → Choice → Update Unit
     pure ()
   | .tokenTransferOffer o, .TransferInstruction_Update .. => do
     let _ ← o.transferInstruction_update
+    pure ()
+  | .tokenRules r, .TransferFactory_Transfer expectedAdmin transfer => do
+    let _ ← r.transferFactory_transfer expectedAdmin transfer
     pure ()
   | _, _ => Ledger.Update.fail "wrongly typed contract"
 

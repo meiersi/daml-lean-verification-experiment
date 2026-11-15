@@ -304,3 +304,31 @@ decided and why.
 - **Done.** Body (always fails, with the same message), controllers (admin
   plus `extraActors`), clause `0`. The proof is that the body cannot
   succeed. Test included.
+
+## 2026-11-15 — Stage 1, choice 6: `TransferFactory_Transfer`; all choices proved
+
+- **Done.** The mirror: `require`, `requireMatchExpected`,
+  `assertDeadlineExceeded` and `assertWithinDeadline`; `fetchHoldingView`
+  and `archiveHolding` over the closed `HoldingCid`; `consumeInputs` (the
+  `forA` loop, by recursion); `consumeHoldingAmount`; and
+  `TokenRules.transferFactory_transfer`. The agreed clause `0`. The proof
+  goes through one lemma per helper (`*_ok`). The key ones:
+  - `consumeInputs_ok`: the sender's balance of the instrument falls by the
+    inputs' total;
+  - `consumeHoldingAmount_ok`: it falls by exactly the transfer amount.
+
+  **`balance_change` is now proved for every Stage 1 choice**, with no
+  `sorry`; its axioms are `[propext, Classical.choice, Quot.sound]`.
+- **Done: the happy-path transfer test** the brief asks for. In Lean, the
+  admin mints 1000, transfers them to alice, and she accepts. Then the ported
+  `test_transfer_AcceptV1`: alice sends bob 10 (offer plus change of 990)
+  and bob accepts, so the holding changes owner. Also ported: reject,
+  withdraw, self-transfer and every negative test, with the same messages
+  (shortened, D11). `checkDelta` confirms `balanceDelta` on each step.
+- **Hard.** One trap. In a proof by pattern-matching equations, `obtain ⟨…,
+  h, …⟩` does not shadow the arm's own `h`, so a later `Update.bind_ok h`
+  silently reused the old hypothesis. Fixed by naming each step `h1`, `h2`
+  and so on.
+- **Noticed.** `archiveHolding` does not re-check the template, unlike Daml's
+  typed `archive`. That is harmless, because it runs only on an id that
+  `fetchHoldingView` has just checked. The docstring says so.

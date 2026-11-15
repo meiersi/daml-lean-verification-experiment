@@ -144,3 +144,16 @@ No property is proved yet, so every entry's effect is "none so far".
   carry over to a multi-command transition without composing it.
 - **Effect.** None so far.
 
+
+## D11. Some failure messages are shortened
+
+- **What.** `requireMatchExpected` and the funds check of
+  `consumeHoldingAmount` (U's `require'`) fail with only the first line of
+  the Daml message, without the shown values. The deadline assertions fail
+  with their message, without the time, and without Daml's error id and
+  metadata (`failWithStatus`).
+- **Why.** Showing Daml values needs `Show` instances that mirror Daml's
+  formatting, and none of them matters to the ledger.
+- **Classification.** Exact for ledger states: a failing command fails in
+  both, whatever the message.
+- **Effect.** None on `balance_change`.
