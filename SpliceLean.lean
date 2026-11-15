@@ -1,4 +1,5 @@
 import SpliceLean.Daml.Prelude
+import SpliceLean.Daml.Helpers
 import SpliceLean.Ledger
 import SpliceLean.LedgerLemmas
 import SpliceLean.Stage1.TestTokenV1

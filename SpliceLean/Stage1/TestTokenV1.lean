@@ -1,4 +1,4 @@
-import SpliceLean.Ledger
+import SpliceLean.Daml.Helpers
 
 /-!
 # Stage 1: `TestTokenV1`, interfaces inlined
@@ -230,38 +230,6 @@ Daml: splice/token-standard/examples/splice-test-token-v1/daml/Splice/Testing/To
 def TokenTransferOffer.transferInstruction_update (_offer : TokenTransferOffer) :
     Update TransferInstructionResult :=
   Ledger.Update.fail "V1.TransferInstruction_Update: not supported by TokenTransferOffer"
-
--- Requirement helpers (U, and DA.Assert)
-
-/-- Fail with the same message as U's `require` unless the condition holds.
-Daml: splice/token-standard/splice-token-standard-utils/daml/Splice/TokenStandard/Utils/Internal/Choices.daml:L58-L60 -/
-def require (msg : Text) (invariant : Bool) : Update Unit :=
-  if invariant then pure ()
-  else Ledger.Update.fail ("The requirement '" ++ msg ++ "' was not met.")
-
-/-- U's `requireMatchExpected (desc, actual) expected`. The message is the
-first line of U's; the shown values are omitted (DEVIATIONS.md, D11).
-Daml: splice/token-standard/splice-token-standard-utils/daml/Splice/TokenStandard/Utils/Internal/Choices.daml:L127-L128 -/
-def requireMatchExpected {α : Type} [DecidableEq α] (desc : Text) (actual expected : α) :
-    Update Unit :=
-  if actual = expected then pure ()
-  else Ledger.Update.fail ("'" ++ desc ++ "' is not equal to 'expected value'.")
-
-/-- `assertDeadlineExceeded`: fail unless the ledger time is at or after the
-deadline.
-Daml: daml/sdk/compiler/damlc/daml-stdlib-src/DA/Assert.daml:L78-L86 -/
-def assertDeadlineExceeded (name : Text) (deadline : Time) : Update Unit := do
-  let exceeded ← Ledger.Update.isLedgerTimeGE deadline
-  if exceeded then pure ()
-  else Ledger.Update.fail ("Ledger time is strictly before deadline '" ++ name ++ "'")
-
-/-- `assertWithinDeadline`: fail if the ledger time is at or after the
-deadline.
-Daml: daml/sdk/compiler/damlc/daml-stdlib-src/DA/Assert.daml:L66-L74 -/
-def assertWithinDeadline (name : Text) (deadline : Time) : Update Unit := do
-  let exceeded ← Ledger.Update.isLedgerTimeGE deadline
-  if exceeded then Ledger.Update.fail ("Ledger time is at or past deadline '" ++ name ++ "'")
-  else pure ()
 
 -- Holdings (closed `Holding` interface)
 

@@ -23,40 +23,6 @@ open Daml Ledger
 section
 variable {e : Env} {s s' : State} {as : List Action} {P : Party → InstrumentId → Bool}
 
-theorem require_ok {msg : Text} {b : Bool} {u : Unit}
-    (h : require msg b e s = .ok (u, s', as)) : b = true ∧ s' = s := by
-  unfold require at h
-  split at h
-  · rename_i hb; exact ⟨hb, (Update.pure_ok h).2.1⟩
-  · simp at h
-
-theorem requireMatchExpected_ok {α : Type} [DecidableEq α] {desc : Text} {a b : α} {u : Unit}
-    (h : requireMatchExpected desc a b e s = .ok (u, s', as)) : a = b ∧ s' = s := by
-  unfold requireMatchExpected at h
-  split at h
-  · rename_i hab; exact ⟨hab, (Update.pure_ok h).2.1⟩
-  · simp at h
-
-theorem assertDeadlineExceeded_ok {name : Text} {t : Time} {u : Unit}
-    (h : assertDeadlineExceeded name t e s = .ok (u, s', as)) : s' = s := by
-  unfold assertDeadlineExceeded at h
-  obtain ⟨b, s₁, _, _, hg, hr, -⟩ := Update.bind_ok h
-  simp only [Update.isLedgerTimeGE, Except.ok.injEq, Prod.mk.injEq] at hg
-  obtain ⟨-, rfl, -⟩ := hg
-  split at hr
-  · exact (Update.pure_ok hr).2.1
-  · simp at hr
-
-theorem assertWithinDeadline_ok {name : Text} {t : Time} {u : Unit}
-    (h : assertWithinDeadline name t e s = .ok (u, s', as)) : s' = s := by
-  unfold assertWithinDeadline at h
-  obtain ⟨b, s₁, _, _, hg, hr, -⟩ := Update.bind_ok h
-  simp only [Update.isLedgerTimeGE, Except.ok.injEq, Prod.mk.injEq] at hg
-  obtain ⟨-, rfl, -⟩ := hg
-  split at hr
-  · simp at hr
-  · exact (Update.pure_ok hr).2.1
-
 theorem fetchHoldingView_ok {hc : HoldingCid} {v : HoldingView}
     (h : fetchHoldingView hc e s = .ok (v, s', as)) :
     s' = s ∧ ∃ t, s.lookup hc.contractId = some t ∧ holdingView? t = some v := by
