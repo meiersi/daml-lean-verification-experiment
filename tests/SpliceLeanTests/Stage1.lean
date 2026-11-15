@@ -258,4 +258,25 @@ def transferError (t : Transfer) : Option Daml.Text := errorOf (run (setup ++ [t
   == some "missing authorization (exercise)"
 #guard transferError { transferV1 with inputHoldingCids := [.TokenCid 3, .TokenCid 3] } == some "contract not active"
 
+/-! ## Total supply along the transfer scenario -/
+
+def supplyAfter (cs : List (Commit TestToken Choice)) : Option Daml.Decimal :=
+  match run cs with
+  | .ok s => some (supply instrId s)
+  | .error _ => none
+
+-- Minting is the only way up; then every transfer step keeps the supply.
+#guard supplyAfter [createRules] == some 0
+#guard supplyAfter [createRules, adminMint 1000] == some 1000
+#guard supplyAfter setup == some 1000
+#guard supplyAfter (setup ++ [transferCmd alice transferV1]) == some 1000
+#guard supplyAfter (setup ++ [transferCmd alice transferV1,
+  ⟨bob, now, .exercise 5 .TransferInstruction_Accept [bob]⟩]) == some 1000
+-- Burning: the admin archives its own token.
+#guard supplyAfter [adminMint 1000, ⟨admin, 0, .archive 0 [admin]⟩] == some 0
+-- Another instrument is unaffected.
+#guard match run setup with
+  | .ok s => supply ⟨admin, "X2"⟩ s == 0
+  | .error _ => false
+
 end Stage1.Tests

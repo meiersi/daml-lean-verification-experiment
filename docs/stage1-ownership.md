@@ -146,3 +146,47 @@ asks for and for later stages?
 - **The happy-path transfer runs in Lean** (`tests/SpliceLeanTests/Stage1.lean`):
   the admin mints and transfers to alice, alice sends bob 10, and bob accepts.
   Every ported Daml test has a Lean counterpart.
+
+## Total supply (PROPOSED, proved; awaiting review)
+
+In [`SpliceLean/Stage1/Supply.lean`](../SpliceLean/Stage1/Supply.lean):
+
+```lean
+def supplyOf (i : InstrumentId) (t : TestToken) : Decimal :=
+  match holdingView? t with
+  | some h => if h.instrumentId = i then h.amount else 0
+  | none => 0
+
+def supply (i : InstrumentId) (s : State) : Decimal :=
+  (s.active.map fun (_, t) => supplyOf i t).sum
+
+theorem total_supply (i : InstrumentId) ...
+    (hs : Reachable TestToken Choice s) (hc : applyCommit s c = .ok (s', tx)) :
+    supply i s' = supply i s ∨
+    c.requester = i.admin ∧
+      ((∃ t, c.cmd = .create t ∧ supply i s' = supply i s + supplyOf i t) ∨
+       (∃ cid actors t, c.cmd = .archive cid actors ∧ s.lookup cid = some t ∧
+          supply i s' = supply i s - supplyOf i t))
+```
+
+In words: the supply of instrument `i` is the total amount of all holdings of
+`i`, by every owner, locked or not. An open offer counts once, as its sender's
+holding. A commit leaves it unchanged unless the commit is a root create or
+archive of a holding of `i` submitted by `i`'s admin. In that case the supply
+changes by exactly that holding's amount: minting or burning. No choice
+changes supply.
+
+**Proof.** The key lemma behind `ownership` is now stated for any weight over
+(owner, instrument): `applyCommit_weight`, with `weightDelta`. Balance (owner
+`q` and instrument `i`) and supply (instrument `i`, any owner) are two
+instances of it. So the per-choice body analysis is done once for both.
+`balance_change` is now derived from it, unchanged. For supply, every
+exercise clause of `weightDelta` is zero, because each choice creates exactly
+what it consumes, in the same instrument. A root create or archive of a
+holding needs its signatories, among them the instrument admin. With one
+requester (D9), that requester is the admin.
+
+**What it relies on beyond Stage 1's choices:** D8 (closed package set). With
+other vetted implementations of `Holding`, supply as defined here would count
+their holdings too, and Stage 2 has to revisit it. See the fake-holding
+question in the journal.

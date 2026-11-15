@@ -91,8 +91,75 @@ def balanceDelta (s : State) (q : Party) (i : InstrumentId) : Cmd → Decimal
   | .exercise _ (.TransferInstruction_Update ..) _ => 0
   | .exercise _ (.TransferFactory_Transfer ..) _ => 0
 
-theorem balance_eq_sumBy (q : Party) (i : InstrumentId) (s : State) :
-    balance q i s = s.sumBy (amountOf q i) := rfl
+/-! ### Weights: balances and supply as instances of one sum -/
+
+/-- The amount a contract holds, counted when its holding view's owner and
+instrument satisfy `P`; zero otherwise, and for non-holdings. A balance counts
+one owner and one instrument; supply counts one instrument and every owner.
+Model: generalisation of `amountOf`, for proofs shared by balance and supply -/
+def weightOf (P : Party → InstrumentId → Bool) (t : TestToken) : Decimal :=
+  match holdingView? t with
+  | some h => if P h.owner h.instrumentId then h.amount else 0
+  | none => 0
+
+/-- `balanceDelta`, for any weight: what each command creates minus what it
+consumes, counted by `weightOf P`.
+Model: generalisation of `balanceDelta`, for proofs shared by balance and supply -/
+def weightDelta (P : Party → InstrumentId → Bool) (s : State) : Cmd → Decimal
+  | .create t => weightOf P t
+  | .archive cid _ =>
+    match s.lookup cid with
+    | some t => -weightOf P t
+    | none => 0
+  | .fetch .. => 0
+  | .exercise _ (.TransferFactory_PublicFetch ..) _ => 0
+  | .exercise cid .TransferInstruction_Withdraw _ =>
+    match s.lookup cid with
+    | some (.tokenTransferOffer o) =>
+      weightOf P (.token { holding := { transferHoldingView o.transfer with lock := none } })
+        - weightOf P (.tokenTransferOffer o)
+    | _ => 0
+  | .exercise cid .TransferInstruction_Reject _ =>
+    match s.lookup cid with
+    | some (.tokenTransferOffer o) =>
+      weightOf P (.token { holding := { transferHoldingView o.transfer with lock := none } })
+        - weightOf P (.tokenTransferOffer o)
+    | _ => 0
+  | .exercise cid .TransferInstruction_Accept _ =>
+    match s.lookup cid with
+    | some (.tokenTransferOffer o) =>
+      weightOf P (.token { holding := { transferHoldingView o.transfer with
+          owner := o.transfer.receiver, lock := none } })
+        - weightOf P (.tokenTransferOffer o)
+    | _ => 0
+  | .exercise _ (.TransferInstruction_Update ..) _ => 0
+  | .exercise _ (.TransferFactory_Transfer ..) _ => 0
+
+/-- The predicate of a balance: owner `q`, instrument `i`.
+Model: instance of `weightOf` -/
+def ownedBy (q : Party) (i : InstrumentId) : Party → InstrumentId → Bool :=
+  fun o j => decide (o = q ∧ j = i)
+
+theorem amountOf_eq_weightOf (q : Party) (i : InstrumentId) :
+    amountOf q i = weightOf (ownedBy q i) := by
+  funext t; simp only [amountOf, weightOf, ownedBy, decide_eq_true_eq]
+
+theorem balance_eq_weight (q : Party) (i : InstrumentId) (s : State) :
+    balance q i s = s.sumBy (weightOf (ownedBy q i)) := by
+  rw [← amountOf_eq_weightOf]; rfl
+
+theorem balanceDelta_eq_weightDelta (q : Party) (i : InstrumentId) (s : State) (cmd : Cmd) :
+    balanceDelta s q i cmd = weightDelta (ownedBy q i) s cmd := by
+  cases cmd with
+  | exercise cid ch actors =>
+    cases ch <;> simp only [balanceDelta, weightDelta, amountOf_eq_weightOf]
+  | _ => simp only [balanceDelta, weightDelta, amountOf_eq_weightOf]
+
+theorem weightOf_of_view {t : TestToken} {v : HoldingView} (h : holdingView? t = some v)
+    (P : Party → InstrumentId → Bool) :
+    weightOf P t = if P v.owner v.instrumentId then v.amount else 0 := by
+  simp [weightOf, h]
+
 
 /-! ### The helpers of `TransferFactory_Transfer` -/
 
@@ -102,13 +169,8 @@ def HoldingCid.contractId : HoldingCid → ContractId
   | .TokenCid cid => cid
   | .TokenTransferOfferCid cid => cid
 
-theorem amountOf_of_view {t : TestToken} {v : HoldingView} (h : holdingView? t = some v)
-    (q : Party) (i : InstrumentId) :
-    amountOf q i t = if v.owner = q ∧ v.instrumentId = i then v.amount else 0 := by
-  simp [amountOf, h]
-
 section
-variable {e : Env} {s s' : State} {as : List Action}
+variable {e : Env} {s s' : State} {as : List Action} {P : Party → InstrumentId → Bool}
 
 theorem require_ok {msg : Text} {b : Bool} {u : Unit}
     (h : require msg b e s = .ok (u, s', as)) : b = true ∧ s' = s := by
@@ -173,16 +235,16 @@ theorem archiveHolding_ok {hc : HoldingCid} {u : Unit}
   cases hc <;> exact Update.archive_ok h
 
 /-- The input loop archives holdings of the sender for the instrument, and
-lowers the sender's balance of it by their total. -/
+lowers any weight by their total, if it counts the sender and instrument. -/
 theorem consumeInputs_ok {sender : Party} {instr : InstrumentId} :
     ∀ {l : List HoldingCid} {s s' : State} {amts : List Decimal} {as : List Action},
       s.WF → consumeInputs sender instr l e s = .ok (amts, s', as) →
-      s'.WF ∧ ∀ q i, balance q i s' =
-        balance q i s - (if sender = q ∧ instr = i then amts.sum else 0)
+      s'.WF ∧ s'.sumBy (weightOf P) =
+        s.sumBy (weightOf P) - (if P sender instr then amts.sum else 0)
   | [], s, s', amts, as, hwf, h => by
     simp only [consumeInputs] at h
     obtain ⟨rfl, rfl, -⟩ := Update.pure_ok h
-    exact ⟨hwf, fun q i => by simp; grind⟩
+    exact ⟨hwf, by simp; grind⟩
   | hc :: l, s, s', amts, as, hwf, h => by
     simp only [consumeInputs] at h
     obtain ⟨v, s₁, _, _, hf, h1, -⟩ := Update.bind_ok h
@@ -201,19 +263,19 @@ theorem consumeInputs_ok {sender : Party} {instr : InstrumentId} :
     obtain ⟨rfl, rfl, -⟩ := Update.pure_ok hp
     have hwf₁ := State.wf_remove hwf hc.contractId
     obtain ⟨hwf₂, hbal⟩ := consumeInputs_ok hwf₁ hrec
-    refine ⟨hwf₂, fun q i => ?_⟩
-    rw [hbal, balance_eq_sumBy, balance_eq_sumBy, State.sumBy_remove _ hwf hl,
-      amountOf_of_view hv, hown, hins]
+    refine ⟨hwf₂, ?_⟩
+    rw [hbal, State.sumBy_remove _ hwf hl, weightOf_of_view hv, hown, hins]
     simp only [List.sum_cons]
     split <;> grind
 
-/-- `consumeHoldingAmount` lowers the sender's balance of the instrument by
-exactly the transfer amount: the inputs go, the change comes back. -/
+/-- `consumeHoldingAmount` lowers any weight that counts the sender and
+instrument by exactly the transfer amount: the inputs go, the change comes
+back. -/
 theorem consumeHoldingAmount_ok {sender : Party} {l : List HoldingCid} {amount : Decimal}
     {instr : InstrumentId} {r : Option ContractId} (hwf : s.WF)
     (h : consumeHoldingAmount sender l amount instr e s = .ok (r, s', as)) :
-    s'.WF ∧ ∀ q i, balance q i s' =
-      balance q i s - (if sender = q ∧ instr = i then amount else 0) := by
+    s'.WF ∧ s'.sumBy (weightOf P) =
+      s.sumBy (weightOf P) - (if P sender instr then amount else 0) := by
   simp only [consumeHoldingAmount] at h
   obtain ⟨amts, s₁, _, _, hc, h1, -⟩ := Update.bind_ok h
   obtain ⟨hwf₁, hbal₁⟩ := consumeInputs_ok hwf hc
@@ -222,34 +284,34 @@ theorem consumeHoldingAmount_ok {sender : Party} {l : List HoldingCid} {amount :
   split at h1
   · rename_i _ h0
     obtain ⟨-, rfl, -⟩ := Update.pure_ok h1
-    refine ⟨hwf₁, fun q i => ?_⟩
+    refine ⟨hwf₁, ?_⟩
     rw [hbal₁]
     split <;> grind
   · rename_i _ h0
     obtain ⟨cid, s₂, _, _, hcr, hp, -⟩ := Update.bind_ok h1
     obtain ⟨-, rfl, -⟩ := Update.pure_ok hp
     obtain ⟨rfl, -⟩ := Update.create_ok hcr
-    refine ⟨State.wf_add hwf₁ _, fun q i => ?_⟩
-    rw [balance_eq_sumBy, State.sumBy_add, ← balance_eq_sumBy, hbal₁]
-    simp only [amountOf, holdingView?]
+    refine ⟨State.wf_add hwf₁ _, ?_⟩
+    rw [State.sumBy_add, hbal₁]
+    simp only [weightOf, holdingView?]
     repeat' split
     all_goals grind
 
 end
 
 /-- One exercise, from the input contract's lookup and the body's run. -/
-theorem exercise_balance {s s₂ : State} {cid : ContractId} {t : TestToken} {ch : Choice}
-    {actors : List Party} {e : Env} {as : List Action}
+theorem exercise_weight (P : Party → InstrumentId → Bool) {s s₂ : State} {cid : ContractId}
+    {t : TestToken} {ch : Choice} {actors : List Party} {e : Env} {as : List Action}
     (hwf : s.WF) (hl : s.lookup cid = some t)
     (hb : Choice.body cid t ch e (if Choice.consuming ch then s.remove cid else s) = .ok ((), s₂, as)) :
-    s₂.WF ∧ ∀ q i, balance q i s₂ = balance q i s + balanceDelta s q i (.exercise cid ch actors) := by
+    s₂.WF ∧ s₂.sumBy (weightOf P) = s.sumBy (weightOf P) + weightDelta P s (.exercise cid ch actors) := by
   cases ch with
   | TransferFactory_PublicFetch expectedAdmin actor =>
     cases t with
     | tokenRules r =>
       simp [Choice.body, Choice.consuming, TokenRules.transferFactory_publicFetch] at hb
       obtain ⟨rfl, -⟩ := hb
-      exact ⟨hwf, fun q i => by simp only [balanceDelta]; grind⟩
+      exact ⟨hwf, by simp only [weightDelta]; grind⟩
     | _ => simp [Choice.body] at hb
   | TransferInstruction_Withdraw =>
     cases t with
@@ -261,8 +323,8 @@ theorem exercise_balance {s s₂ : State} {cid : ContractId} {t : TestToken} {ch
       obtain ⟨_, s₁', _, _, hc, hp', -⟩ := Update.bind_ok hr
       obtain ⟨-, rfl, -⟩ := Update.pure_ok hp'
       obtain ⟨rfl, -⟩ := Update.create_ok hc
-      refine ⟨State.wf_add (State.wf_remove hwf cid) _, fun q i => ?_⟩
-      simp only [balance_eq_sumBy, State.sumBy_add, State.sumBy_remove _ hwf hl, balanceDelta, hl]
+      refine ⟨State.wf_add (State.wf_remove hwf cid) _, ?_⟩
+      simp only [State.sumBy_add, State.sumBy_remove _ hwf hl, weightDelta, hl]
       grind
     | _ => simp [Choice.body] at hb
 
@@ -276,8 +338,8 @@ theorem exercise_balance {s s₂ : State} {cid : ContractId} {t : TestToken} {ch
       obtain ⟨_, s₁', _, _, hc, hp', -⟩ := Update.bind_ok hr
       obtain ⟨-, rfl, -⟩ := Update.pure_ok hp'
       obtain ⟨rfl, -⟩ := Update.create_ok hc
-      refine ⟨State.wf_add (State.wf_remove hwf cid) _, fun q i => ?_⟩
-      simp only [balance_eq_sumBy, State.sumBy_add, State.sumBy_remove _ hwf hl, balanceDelta, hl]
+      refine ⟨State.wf_add (State.wf_remove hwf cid) _, ?_⟩
+      simp only [State.sumBy_add, State.sumBy_remove _ hwf hl, weightDelta, hl]
       grind
     | _ => simp [Choice.body] at hb
 
@@ -291,8 +353,8 @@ theorem exercise_balance {s s₂ : State} {cid : ContractId} {t : TestToken} {ch
       obtain ⟨_, s₁', _, _, hc, hp', -⟩ := Update.bind_ok hr
       obtain ⟨-, rfl, -⟩ := Update.pure_ok hp'
       obtain ⟨rfl, -⟩ := Update.create_ok hc
-      refine ⟨State.wf_add (State.wf_remove hwf cid) _, fun q i => ?_⟩
-      simp only [balance_eq_sumBy, State.sumBy_add, State.sumBy_remove _ hwf hl, balanceDelta, hl]
+      refine ⟨State.wf_add (State.wf_remove hwf cid) _, ?_⟩
+      simp only [State.sumBy_add, State.sumBy_remove _ hwf hl, weightDelta, hl]
       grind
     | _ => simp [Choice.body] at hb
 
@@ -327,24 +389,25 @@ theorem exercise_balance {s s₂ : State} {cid : ContractId} {t : TestToken} {ch
       · obtain ⟨_, _, _, _, hcr, hp', -⟩ := Update.bind_ok h12
         obtain ⟨-, rfl, -⟩ := Update.pure_ok hp'
         obtain ⟨rfl, -⟩ := Update.create_ok hcr
-        refine ⟨State.wf_add hwf₂ _, fun q i => ?_⟩
-        rw [balance_eq_sumBy, State.sumBy_add, ← balance_eq_sumBy, hbal₂]
-        simp only [balanceDelta, amountOf, holdingView?, transferHoldingView]
+        refine ⟨State.wf_add hwf₂ _, ?_⟩
+        rw [State.sumBy_add, hbal₂]
+        simp only [weightDelta, weightOf, holdingView?, transferHoldingView]
         split <;> grind
       · obtain ⟨_, _, _, _, hcr, hp', -⟩ := Update.bind_ok h12
         obtain ⟨-, rfl, -⟩ := Update.pure_ok hp'
         obtain ⟨rfl, -⟩ := Update.create_ok hcr
-        refine ⟨State.wf_add hwf₂ _, fun q i => ?_⟩
-        rw [balance_eq_sumBy, State.sumBy_add, ← balance_eq_sumBy, hbal₂]
-        simp only [balanceDelta, amountOf, holdingView?, transferHoldingView]
+        refine ⟨State.wf_add hwf₂ _, ?_⟩
+        rw [State.sumBy_add, hbal₂]
+        simp only [weightDelta, weightOf, holdingView?, transferHoldingView]
         split <;> grind
     | _ => simp [Choice.body] at hb
 
-/-- One commit: it preserves well-formedness and changes every balance by
-`balanceDelta`. -/
-theorem applyCommit_balance {s s' : State} {c : Commit TestToken Choice} {tx : Action}
+/-- One commit: it preserves well-formedness and changes every weight by
+`weightDelta`. -/
+theorem applyCommit_weight (P : Party → InstrumentId → Bool) {s s' : State}
+    {c : Commit TestToken Choice} {tx : Action}
     (hwf : s.WF) (hc : applyCommit s c = .ok (s', tx)) :
-    s'.WF ∧ ∀ q i, balance q i s' = balance q i s + balanceDelta s q i c.cmd := by
+    s'.WF ∧ s'.sumBy (weightOf P) = s.sumBy (weightOf P) + weightDelta P s c.cmd := by
   obtain ⟨r, now, cmd⟩ := c
   cases cmd with
   | create t =>
@@ -354,8 +417,7 @@ theorem applyCommit_balance {s s' : State} {c : Commit TestToken Choice} {tx : A
     split at hc
     · cases hc
     cases hc
-    exact ⟨State.wf_add hwf t, fun q i => by
-      simp only [balance_eq_sumBy, State.sumBy_add, balanceDelta]⟩
+    exact ⟨State.wf_add hwf t, by simp only [State.sumBy_add, weightDelta]⟩
   | fetch cid actors =>
     simp only [applyCommit, exec1] at hc
     split at hc
@@ -365,7 +427,7 @@ theorem applyCommit_balance {s s' : State} {c : Commit TestToken Choice} {tx : A
     split at hc
     · cases hc
     cases hc
-    exact ⟨hwf, fun q i => by simp only [balanceDelta]; grind⟩
+    exact ⟨hwf, by simp only [weightDelta]; grind⟩
   | archive cid actors =>
     simp only [applyCommit, exec1] at hc
     split at hc
@@ -376,8 +438,8 @@ theorem applyCommit_balance {s s' : State} {c : Commit TestToken Choice} {tx : A
     split at hc
     · cases hc
     cases hc
-    refine ⟨State.wf_remove hwf cid, fun q i => ?_⟩
-    simp only [balance_eq_sumBy, State.sumBy_remove _ hwf hl, balanceDelta, hl]
+    refine ⟨State.wf_remove hwf cid, ?_⟩
+    simp only [State.sumBy_remove _ hwf hl, weightDelta, hl]
     grind
   | exercise cid ch actors =>
     simp only [applyCommit, exec1] at hc
@@ -392,13 +454,13 @@ theorem applyCommit_balance {s s' : State} {c : Commit TestToken Choice} {tx : A
     · cases hc
     rename_i hb
     cases hc
-    exact exercise_balance hwf hl hb
+    exact exercise_weight P hwf hl hb
 
 /-- Every reachable state is well formed. -/
 theorem reachable_wf {s : State} (h : Reachable TestToken Choice s) : s.WF := by
   induction h with
   | empty => exact State.wf_empty
-  | step c _ hc ih => exact (applyCommit_balance ih hc).1
+  | step c _ hc ih => exact (applyCommit_weight (fun _ _ => false) ih hc).1
 
 /-- **Key lemma for `ownership`.** A valid commit on a reachable ledger changes
 every party's balance of every instrument by exactly `balanceDelta`. The
@@ -407,8 +469,9 @@ docs/stage1-ownership.md). -/
 theorem balance_change (q : Party) (i : InstrumentId) {s s' : State}
     {c : Commit TestToken Choice} {tx : Action}
     (hs : Reachable TestToken Choice s) (hc : applyCommit s c = .ok (s', tx)) :
-    balance q i s' = balance q i s + balanceDelta s q i c.cmd :=
-  (applyCommit_balance (reachable_wf hs) hc).2 q i
+    balance q i s' = balance q i s + balanceDelta s q i c.cmd := by
+  rw [balance_eq_weight, balance_eq_weight, balanceDelta_eq_weightDelta]
+  exact (applyCommit_weight _ (reachable_wf hs) hc).2
 
 /-! ### Ownership, as a corollary (agreed 2026-11-15) -/
 

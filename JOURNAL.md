@@ -404,3 +404,26 @@ decided and why.
   bounds other parties' commits. Proving it needs what each choice does to
   every balance, exactly. This is the "strengthening" EXPERIMENT.md
   anticipated, here across choices rather than across steps of a workflow.
+
+## 2026-11-15 — Total supply, proposed and proved (REVIEW POINT)
+
+- **Asked (maintainer).** Propose and prove a total supply theorem.
+- **Done.** `Stage1.total_supply` (`SpliceLean/Stage1/Supply.lean`): the
+  supply of an instrument changes only through a root create or archive of a
+  holding of it, submitted by the instrument admin, and then by exactly that
+  holding's amount. Proved; axioms `[propext, Classical.choice, Quot.sound]`.
+  Lean tests check supply along the transfer scenario. Not pinned yet, since
+  the statement awaits review.
+- **Refactor.** Before this, the key lemma was stated for balances only.
+  It is now stated once for any weight `P : Party → InstrumentId → Bool`:
+  `weightOf`, `weightDelta`, `applyCommit_weight`, `exercise_weight`, and
+  the helper lemmas over `sumBy (weightOf P)`. `balance_change` is derived
+  from it, with the same statement, via `balanceDelta_eq_weightDelta`, so
+  `ownership` is unchanged. This avoided duplicating six body proofs, and it
+  is the infrastructure step the retrospective asked for, within the stage.
+  The refactor compiled on the first try, because the proofs never used the
+  shape of the balance predicate, only `if … then … else` over it.
+- **Hard.** Only small things. `supplyOf` and `weightOf (ofInstrument i)`
+  differ in their decidability instance, so `funext` needed a case split on
+  `holdingView? t`. And `simp only` cannot see through `ofInstrument`
+  without unfolding it.
