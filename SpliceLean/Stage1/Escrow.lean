@@ -1,7 +1,7 @@
-import SpliceLean.Stage1.Holdings
+import SpliceLean.Stage1.Ownership
 
 /-!
-# Stage 1: transfers refine an escrow spec (PROPOSAL, awaiting review)
+# Stage 1: transfers refine an escrow spec (proved; statement awaiting review)
 
 A high-level characterisation of "transfers work as expected": the token
 code, seen through an abstraction function, behaves like a small escrow
@@ -132,27 +132,583 @@ def freeOf (p : Party) (i : InstrumentId) : TestToken → Decimal
   | .token tok => if tok.holding.owner = p ∧ tok.holding.instrumentId = i then tok.holding.amount else 0
   | _ => 0
 
+/-- The transfer a contract stands for in the escrow state: an offer's
+transfer; nothing for other contracts.
+Model: the abstraction function of the escrow spec -/
+def transferOf? : TestToken → Option Transfer
+  | .tokenTransferOffer o => some o.transfer
+  | _ => none
+
 /-- The escrow state a ledger state stands for: free balances are the
 `Token`s, pending transfers are the `TokenTransferOffer`s by contract id, and
 the fresh-id counter is the ledger's.
 Model: the abstraction function of the escrow spec (docs/stage1-escrow.md) -/
 def abstraction (s : State) : Escrow.State where
-  free p i := (s.active.map fun (_, t) => freeOf p i t).sum
-  pending cid :=
-    match s.lookup cid with
-    | some (.tokenTransferOffer o) => some o.transfer
-    | _ => none
+  free p i := s.sumBy (freeOf p i)
+  pending cid := (s.lookup cid).bind transferOf?
   nextId := s.nextId
 
 theorem abstraction_empty : abstraction State.empty = Escrow.State.init := by
-  simp [abstraction, Escrow.State.init, Ledger.State.empty, Ledger.State.lookup]
+  simp [abstraction, Escrow.State.init, Ledger.State.empty, Ledger.State.lookup,
+    Ledger.State.sumBy]
 
-/-- **Transfers refine the escrow spec (Stage 1, PROPOSED).** Every commit on
-a reachable ledger is one step of the escrow system, taken by the commit's
+/-! ### Proof -/
+
+namespace Escrow
+
+theorem State.ext {A B : State} (h1 : A.free = B.free) (h2 : A.pending = B.pending)
+    (h3 : A.nextId = B.nextId) : A = B := by
+  cases A; cases B; simp_all
+
+theorem credit_eq (f : Party → InstrumentId → Decimal) (p : Party) (i : InstrumentId)
+    (a : Decimal) (q : Party) (j : InstrumentId) :
+    credit f p i a q j = f q j + (if p = q ∧ i = j then a else 0) := by
+  unfold credit
+  by_cases h1 : q = p <;> by_cases h2 : j = i <;> simp_all <;> grind
+
+theorem stutter' (A : State) (p : Party) : Step A p A := by
+  have := Step.stutter A p A.nextId (Nat.le_refl _)
+  cases A; exact this
+
+end Escrow
+
+section Abstraction
+variable {s : State}
+
+theorem free_add (t : TestToken) (p : Party) (i : InstrumentId) :
+    (abstraction (s.add t).2).free p i = (abstraction s).free p i + freeOf p i t :=
+  State.sumBy_add _ _ _
+
+theorem free_remove (hwf : s.WF) {cid : ContractId} {t : TestToken} (hl : s.lookup cid = some t)
+    (p : Party) (i : InstrumentId) :
+    (abstraction (s.remove cid)).free p i = (abstraction s).free p i - freeOf p i t :=
+  State.sumBy_remove _ hwf hl
+
+theorem pending_add (hwf : s.WF) (t : TestToken) (cid : ContractId) :
+    (abstraction (s.add t).2).pending cid =
+      if cid = s.nextId then transferOf? t else (abstraction s).pending cid := by
+  simp only [abstraction, State.lookup_add_eq hwf]
+  split <;> rfl
+
+theorem pending_remove (cid₀ cid : ContractId) :
+    (abstraction (s.remove cid₀)).pending cid =
+      if cid = cid₀ then none else (abstraction s).pending cid := by
+  simp only [abstraction, State.lookup_remove_eq]
+  split <;> rfl
+
+theorem pending_fresh (hwf : s.WF) : (abstraction s).pending s.nextId = none := by
+  simp [abstraction, State.lookup_none_of_wf hwf (Nat.le_refl _)]
+
+/-- Free balances count unlocked holdings by their view. -/
+theorem countsUnlocked_freeOf (p : Party) (i : InstrumentId) :
+    CountsUnlocked (freeOf p i) (fun q j => decide (q = p ∧ j = i)) := by
+  intro t v hv hlock
+  cases t with
+  | token tok =>
+    simp only [holdingView?, Option.some.injEq] at hv; subst hv
+    simp [freeOf]
+  | tokenTransferOffer o =>
+    simp only [holdingView?, Option.some.injEq] at hv; subst hv
+    simp [transferHoldingView] at hlock
+  | tokenRules _ => simp [holdingView?] at hv
+
+theorem sum_nonneg_map (f : TestToken → Decimal) :
+    ∀ {l : List (ContractId × TestToken)}, (∀ e ∈ l, 0 ≤ f e.2) → 0 ≤ (l.map fun e => f e.2).sum
+  | [], _ => by simp
+  | x :: l, h => by
+    have h1 := h x (List.mem_cons_self ..)
+    have h2 := sum_nonneg_map f (l := l) (fun e he => h e (List.mem_cons_of_mem _ he))
+    simp only [List.map_cons, List.sum_cons]
+    grind
+
+/-- On a well-formed ACS whose contracts satisfy `ensure`, free balances are
+not negative. -/
+theorem free_nonneg (hwf : s.WF)
+    (hens : ∀ c t, s.lookup c = some t → Template.ensure t = true) (p : Party) (i : InstrumentId) :
+    0 ≤ (abstraction s).free p i := by
+  apply sum_nonneg_map
+  intro e he
+  have h := hens _ _ (State.lookup_of_mem hwf he)
+  cases e with
+  | mk c t =>
+    cases t with
+    | token tok =>
+      simp only [Template.ensure, TestToken.ensure, Bool.and_eq_true, decide_eq_true_eq] at h
+      simp only [freeOf]; split <;> grind
+    | _ => simp [freeOf]
+
+end Abstraction
+
+
+section Frame
+variable {e : Env} {s s' : State} {as : List Action}
+
+/-- The input loop keeps the id counter and every offer: it archives only
+unlocked holdings, which offers are not. -/
+theorem consumeInputs_frame {sender : Party} {instr : InstrumentId} :
+    ∀ {l : List HoldingCid} {s s' : State} {amts : List Decimal} {as : List Action},
+      consumeInputs sender instr l e s = .ok (amts, s', as) →
+      s'.nextId = s.nextId ∧
+      ∀ c o, s.lookup c = some (.tokenTransferOffer o) → s'.lookup c = some (.tokenTransferOffer o)
+  | [], s, s', amts, as, h => by
+    simp only [consumeInputs] at h
+    obtain ⟨-, rfl, -⟩ := Update.pure_ok h
+    exact ⟨rfl, fun _ _ => id⟩
+  | hc :: l, s, s', amts, as, h => by
+    simp only [consumeInputs] at h
+    obtain ⟨v, s₁, _, _, hf, h1, -⟩ := Update.bind_ok h
+    obtain ⟨rfl, t, hl, hv⟩ := fetchHoldingView_ok hf
+    obtain ⟨_, s₂, _, _, ho, h2, -⟩ := Update.bind_ok h1
+    obtain ⟨-, rfl⟩ := requireMatchExpected_ok ho
+    obtain ⟨_, s₃, _, _, hi, h3, -⟩ := Update.bind_ok h2
+    obtain ⟨-, rfl⟩ := requireMatchExpected_ok hi
+    obtain ⟨_, s₄, _, _, hk, h4, -⟩ := Update.bind_ok h3
+    obtain ⟨hlock, rfl⟩ := requireMatchExpected_ok hk
+    obtain ⟨_, s₅, _, _, ha, h5, -⟩ := Update.bind_ok h4
+    obtain ⟨_, -, rfl⟩ := archiveHolding_ok ha
+    obtain ⟨_, s₆, _, _, hrec, hp, -⟩ := Update.bind_ok h5
+    obtain ⟨-, rfl, -⟩ := Update.pure_ok hp
+    obtain ⟨hn, hoff⟩ := consumeInputs_frame hrec
+    refine ⟨hn, fun c o hc' => hoff c o ?_⟩
+    rw [State.lookup_remove_eq]
+    split
+    · rename_i heq
+      subst heq
+      rw [hl] at hc'
+      cases hc'
+      simp [holdingView?, transferHoldingView] at hv
+      subst hv
+      simp at hlock
+    · exact hc'
+
+/-- `consumeHoldingAmount`: the id counter does not go down, the offers are
+exactly those before, and every new contract satisfies `ensure`. -/
+theorem consumeHoldingAmount_frame {sender : Party} {l : List HoldingCid} {amount : Decimal}
+    {instr : InstrumentId} {r : Option ContractId}
+    (h : consumeHoldingAmount sender l amount instr e s = .ok (r, s', as)) :
+    s.nextId ≤ s'.nextId ∧
+    (∀ c o, s'.lookup c = some (.tokenTransferOffer o) ↔ s.lookup c = some (.tokenTransferOffer o)) ∧
+    (∀ c t, s'.lookup c = some t → s.lookup c = some t ∨ Template.ensure t = true) := by
+  have hback := fun {c o} => consumeHoldingAmount_lookup h (cid := c) (o := o)
+  simp only [consumeHoldingAmount] at h
+  obtain ⟨amts, s₁, _, _, hc, h1, -⟩ := Update.bind_ok h
+  obtain ⟨hn, hoff⟩ := consumeInputs_frame hc
+  have hlk := consumeInputs_lookup hc
+  split at h1
+  · simp at h1
+  split at h1
+  · obtain ⟨-, rfl, -⟩ := Update.pure_ok h1
+    exact ⟨hn ▸ Nat.le_refl _, fun c o => ⟨hback, hoff c o⟩,
+      fun c t hl => Or.inl (hlk c t hl)⟩
+  · obtain ⟨_, s₂, _, _, hcr, hp, -⟩ := Update.bind_ok h1
+    obtain ⟨-, rfl, -⟩ := Update.pure_ok hp
+    obtain ⟨rfl, -, -, hens, -⟩ := Update.create_ok hcr
+    refine ⟨by simp [State.add, hn], fun c o => ⟨hback, fun h0 => ?_⟩, fun c t hl => ?_⟩
+    · exact State.lookup_append_of_some _ (hoff c o h0)
+    · rcases State.lookup_add hl with hl' | ⟨-, rfl⟩
+      · exact Or.inl (hlk c t hl')
+      · exact Or.inr hens
+
+end Frame
+
+
+section Steps
+variable {s : State}
+
+/-- The offers determine the pending transfers. -/
+theorem pending_eq_of_offers {s' : State}
+    (h : ∀ c o, s'.lookup c = some (.tokenTransferOffer o) ↔ s.lookup c = some (.tokenTransferOffer o)) :
+    (abstraction s').pending = (abstraction s).pending := by
+  funext c
+  simp only [abstraction]
+  cases h1 : s.lookup c with
+  | some t =>
+    cases t with
+    | tokenTransferOffer o => rw [(h c o).2 h1]
+    | _ =>
+      cases h2 : s'.lookup c with
+      | none => rfl
+      | some t' =>
+        cases t' with
+        | tokenTransferOffer o' => have := (h c o').1 h2; rw [h1] at this; cases this
+        | _ => rfl
+  | none =>
+    cases h2 : s'.lookup c with
+    | none => rfl
+    | some t' =>
+      cases t' with
+      | tokenTransferOffer o' => have := (h c o').1 h2; rw [h1] at this; cases this
+      | _ => rfl
+
+/-- Settling the offer `cid` into an unlocked token for `w`: `w` is credited
+the amount, and the transfer is no longer pending. -/
+theorem abstraction_settle (hwf : s.WF) {cid : ContractId} {o : TokenTransferOffer}
+    (hl : s.lookup cid = some (.tokenTransferOffer o)) (w : Party) :
+    abstraction ((s.remove cid).add
+        (.token ⟨⟨w, o.transfer.instrumentId, o.transfer.amount, none⟩⟩)).2 =
+      { free := Escrow.credit (abstraction s).free w o.transfer.instrumentId o.transfer.amount
+        pending := Escrow.drop (abstraction s).pending cid
+        nextId := s.nextId + 1 } := by
+  have hwf₁ := State.wf_remove hwf cid
+  apply Escrow.State.ext
+  · funext q j; dsimp only
+    rw [free_add, free_remove hwf hl, Escrow.credit_eq]
+    simp [freeOf]; grind
+  · funext c
+    rw [pending_add hwf₁, pending_remove]
+    simp only [Escrow.drop]
+    split
+    · rename_i hc
+      have : c ≠ cid := by
+        intro h; subst h
+        have h1 : c < s.nextId := by simpa using hwf.2 _ (State.mem_of_lookup hl)
+        have h2 : c = s.nextId := by simpa [State.remove] using hc
+        exact Nat.ne_of_lt h1 h2
+      simp only [this, ite_false, transferOf?]
+      rw [show c = s.nextId from hc]
+      exact (pending_fresh hwf).symm
+    · rfl
+  · rfl
+
+/-- The ensure invariant through settling an offer into a token. -/
+theorem ens_settle (hens : ∀ c t, s.lookup c = some t → Template.ensure t = true)
+    {cid : ContractId} {tok : TestToken} (htok : Template.ensure tok = true) :
+    ∀ c t, ((s.remove cid).add tok).2.lookup c = some t → Template.ensure t = true := by
+  intro c t hl
+  rcases State.lookup_add hl with hl' | ⟨-, rfl⟩
+  · exact hens _ _ (State.lookup_remove hl')
+  · exact htok
+
+end Steps
+
+/-- **One commit, with the `ensure` invariant.** On a well-formed ACS whose
+contracts satisfy `ensure`, a commit keeps the invariant, and is one escrow
+step taken by its requester. -/
+theorem step_escrow {s s' : State} {c : Commit TestToken Choice} {tx : Action} (hwf : s.WF)
+    (hens : ∀ c t, s.lookup c = some t → Template.ensure t = true)
+    (hc : applyCommit s c = .ok (s', tx)) :
+    (∀ c t, s'.lookup c = some t → Template.ensure t = true) ∧
+      Escrow.Step (abstraction s) c.requester (abstraction s') := by
+  have hwf' := (applyCommit_weight (fun _ _ => false) hwf hc).1
+  obtain ⟨r, now, cmd⟩ := c
+  simp only [applyCommit] at hc
+  simp only
+  cases cmd with
+  | create t =>
+    have hauth := exec1_create_ok hc
+    have hensT := exec1_create_ensure hc
+    obtain ⟨rfl, rfl⟩ := exec1_create_run hc
+    have hens' : ∀ c t', (s.add t).2.lookup c = some t' → Template.ensure t' = true := by
+      intro c t' hl
+      rcases State.lookup_add hl with h | ⟨-, rfl⟩
+      · exact hens _ _ h
+      · exact hensT
+    refine ⟨hens', ?_⟩
+    cases t with
+    | token tok =>
+      have ho : tok.holding.owner = r := mem_of_subset_single hauth
+        (by simp [Template.signatories, TestToken.signatories])
+      have ha : tok.holding.instrumentId.admin = r := mem_of_subset_single hauth
+        (by simp [Template.signatories, TestToken.signatories])
+      simp only [Template.ensure, TestToken.ensure, Bool.and_eq_true, decide_eq_true_eq,
+        Option.isNone_iff_eq_none] at hensT
+      have hA : abstraction (s.add (.token tok)).2 =
+          { free := Escrow.credit (abstraction s).free tok.holding.instrumentId.admin
+              tok.holding.instrumentId tok.holding.amount
+            pending := (abstraction s).pending
+            nextId := s.nextId + 1 } := by
+        apply Escrow.State.ext
+        · funext q j; dsimp only
+          rw [free_add, Escrow.credit_eq]
+          simp [freeOf, ho, ← ha]
+        · funext c
+          rw [pending_add hwf]
+          split
+          · rename_i h; subst h; simp [transferOf?, pending_fresh hwf]
+          · rfl
+        · rfl
+      rw [hA, ← ha]
+      exact Escrow.Step.mint _ _ _ _ hensT.1 (Nat.le_succ _)
+    | tokenTransferOffer o =>
+      have hs : o.transfer.sender = r := mem_of_subset_single hauth
+        (by simp [Template.signatories, TestToken.signatories])
+      have ha : o.transfer.instrumentId.admin = r := mem_of_subset_single hauth
+        (by simp [Template.signatories, TestToken.signatories])
+      simp only [Template.ensure, TestToken.ensure, Bool.and_eq_true, decide_eq_true_eq] at hensT
+      have hA : abstraction (s.add (.tokenTransferOffer o)).2 =
+          { free := (abstraction s).free
+            pending := Escrow.put (abstraction s).pending s.nextId o.transfer
+            nextId := s.nextId + 1 } := by
+        apply Escrow.State.ext
+        · funext q j; dsimp only; rw [free_add]; simp [freeOf]; grind
+        · funext c; rw [pending_add hwf]; simp only [Escrow.put]; split <;> rfl
+        · rfl
+      rw [hA, ← hs]
+      exact Escrow.Step.mintOffer _ _ _ _ (hs.trans ha.symm) (Nat.le_refl _) (Nat.lt_succ_self _)
+        hensT.1
+    | tokenRules rules =>
+      have hA : abstraction (s.add (.tokenRules rules)).2 =
+          { free := (abstraction s).free, pending := (abstraction s).pending,
+            nextId := s.nextId + 1 } := by
+        apply Escrow.State.ext
+        · funext q j; dsimp only; rw [free_add]; simp [freeOf]; grind
+        · funext c
+          rw [pending_add hwf]
+          split
+          · rename_i h; subst h; simp [transferOf?, pending_fresh hwf]
+          · rfl
+        · rfl
+      rw [hA]
+      exact Escrow.Step.stutter _ _ _ (Nat.le_succ _)
+  | archive cid =>
+    obtain ⟨t, hl, hauth⟩ := exec1_archive_ok hc
+    obtain rfl := exec1_archive_run hc
+    refine ⟨fun c t' h => hens _ _ (State.lookup_remove h), ?_⟩
+    have hpend : ∀ c, (abstraction (s.remove cid)).pending c =
+        if c = cid then none else (abstraction s).pending c := pending_remove cid
+    cases t with
+    | token tok =>
+      have ho : tok.holding.owner = r := mem_of_subset_single hauth
+        (by simp [Template.signatories, TestToken.signatories])
+      have ha : tok.holding.instrumentId.admin = r := mem_of_subset_single hauth
+        (by simp [Template.signatories, TestToken.signatories])
+      have hensT := hens _ _ hl
+      simp only [Template.ensure, TestToken.ensure, Bool.and_eq_true, decide_eq_true_eq,
+        Option.isNone_iff_eq_none] at hensT
+      have hA : abstraction (s.remove cid) =
+          { free := Escrow.credit (abstraction s).free tok.holding.instrumentId.admin
+              tok.holding.instrumentId (-tok.holding.amount)
+            pending := (abstraction s).pending
+            nextId := s.nextId } := by
+        apply Escrow.State.ext
+        · funext q j; dsimp only
+          rw [free_remove hwf hl, Escrow.credit_eq]
+          simp only [freeOf, ho, ← ha]
+          split <;> grind
+        · funext c
+          rw [hpend]
+          split
+          · rename_i h; subst h; simp [abstraction, hl, transferOf?]
+          · rfl
+        · rfl
+      have hfunds : tok.holding.amount ≤ (abstraction s).free tok.holding.instrumentId.admin
+          tok.holding.instrumentId := by
+        have h0 := free_nonneg hwf' (fun c t' h => hens _ _ (State.lookup_remove h))
+          tok.holding.instrumentId.admin tok.holding.instrumentId
+        rw [hA] at h0
+        simp only [Escrow.credit_eq, and_self, ite_true] at h0
+        grind
+      rw [hA, ← ha]
+      have := Escrow.Step.burn (abstraction s) tok.holding.instrumentId tok.holding.amount
+        (abstraction s).nextId hensT.1 hfunds (Nat.le_refl _)
+      exact this
+    | tokenTransferOffer o =>
+      have hs : o.transfer.sender = r := mem_of_subset_single hauth
+        (by simp [Template.signatories, TestToken.signatories])
+      have ha : o.transfer.instrumentId.admin = r := mem_of_subset_single hauth
+        (by simp [Template.signatories, TestToken.signatories])
+      have hA : abstraction (s.remove cid) =
+          { free := (abstraction s).free, pending := Escrow.drop (abstraction s).pending cid,
+            nextId := s.nextId } := by
+        apply Escrow.State.ext
+        · funext q j; dsimp only; rw [free_remove hwf hl]; simp [freeOf]; grind
+        · funext c; rw [hpend]; rfl
+        · rfl
+      rw [hA, ← hs]
+      exact Escrow.Step.burnOffer _ _ _ _ (hs.trans ha.symm)
+        (by simp [abstraction, hl, transferOf?]) (Nat.le_refl _)
+    | tokenRules rules =>
+      have hA : abstraction (s.remove cid) = abstraction s := by
+        apply Escrow.State.ext
+        · funext q j; rw [free_remove hwf hl]; simp [freeOf]; grind
+        · funext c
+          rw [hpend]
+          split
+          · rename_i h; subst h; simp [abstraction, hl, transferOf?]
+          · rfl
+        · rfl
+      rw [hA]
+      exact Escrow.stutter' _ _
+  | exercise cid ch =>
+    obtain ⟨t', hl₁, hauth⟩ := exec1_exercise_ok hc
+    obtain ⟨t, as, hl₀, hb, rfl⟩ := exec1_exercise_run hc
+    obtain rfl : t = t' := Option.some.inj (hl₀.symm.trans hl₁)
+    have single : ∀ {x : Party}, x ∈ Choices.controllers t ch → x = r :=
+      fun hx => mem_of_subset_single hauth hx
+    have hpo : ∀ {o : TokenTransferOffer}, s.lookup cid = some (.tokenTransferOffer o) →
+        (abstraction s).pending cid = some o.transfer := fun h => by
+      simp [abstraction, h, transferOf?]
+    cases ch with
+    | TransferFactory_PublicFetch expectedAdmin actor =>
+      cases t with
+      | tokenRules rr =>
+        simp [Choices.body, Choice.body, Choices.consuming, Choice.consuming,
+          TokenRules.transferFactory_publicFetch] at hb
+        obtain ⟨rfl, -⟩ := hb
+        exact ⟨hens, Escrow.stutter' _ _⟩
+      | _ => simp [Choices.body, Choice.body] at hb
+    | TransferInstruction_Withdraw =>
+      cases t with
+      | tokenTransferOffer o =>
+        have hr : o.transfer.sender = r := single (by simp [Choices.controllers, Choice.controllers])
+        simp only [Choices.body, Choice.body, Choices.consuming, Choice.consuming, ite_true,
+          TokenTransferOffer.transferInstruction_withdraw] at hb
+        obtain ⟨_, s₁, _, _, hr', hp, -⟩ := Update.bind_ok hb
+        obtain ⟨-, rfl, -⟩ := Update.pure_ok hp
+        obtain ⟨_, s₁', _, _, hcr, hp', -⟩ := Update.bind_ok hr'
+        obtain ⟨-, rfl, -⟩ := Update.pure_ok hp'
+        obtain ⟨rfl, -, -, hensT, -⟩ := Update.create_ok hcr
+        refine ⟨ens_settle hens hensT, ?_⟩
+        show Escrow.Step _ _ (abstraction ((s.remove cid).add
+          (.token ⟨⟨o.transfer.sender, o.transfer.instrumentId, o.transfer.amount, none⟩⟩)).2)
+        rw [abstraction_settle hwf hl₀, ← hr]
+        exact Escrow.Step.withdraw _ _ _ _ (hpo hl₀) (Nat.le_succ _)
+      | _ => simp [Choices.body, Choice.body] at hb
+    | TransferInstruction_Reject =>
+      cases t with
+      | tokenTransferOffer o =>
+        have hr : o.transfer.receiver = r := single (by simp [Choices.controllers, Choice.controllers])
+        simp only [Choices.body, Choice.body, Choices.consuming, Choice.consuming, ite_true,
+          TokenTransferOffer.transferInstruction_reject] at hb
+        obtain ⟨_, s₁, _, _, hr', hp, -⟩ := Update.bind_ok hb
+        obtain ⟨-, rfl, -⟩ := Update.pure_ok hp
+        obtain ⟨_, s₁', _, _, hcr, hp', -⟩ := Update.bind_ok hr'
+        obtain ⟨-, rfl, -⟩ := Update.pure_ok hp'
+        obtain ⟨rfl, -, -, hensT, -⟩ := Update.create_ok hcr
+        refine ⟨ens_settle hens hensT, ?_⟩
+        show Escrow.Step _ _ (abstraction ((s.remove cid).add
+          (.token ⟨⟨o.transfer.sender, o.transfer.instrumentId, o.transfer.amount, none⟩⟩)).2)
+        rw [abstraction_settle hwf hl₀, ← hr]
+        exact Escrow.Step.reject _ _ _ _ (hpo hl₀) (Nat.le_succ _)
+      | _ => simp [Choices.body, Choice.body] at hb
+    | TransferInstruction_Accept =>
+      cases t with
+      | tokenTransferOffer o =>
+        have hr : o.transfer.receiver = r := single (by simp [Choices.controllers, Choice.controllers])
+        simp only [Choices.body, Choice.body, Choices.consuming, Choice.consuming, ite_true,
+          TokenTransferOffer.transferInstruction_accept] at hb
+        obtain ⟨_, s₁, _, _, hr', hp, -⟩ := Update.bind_ok hb
+        obtain ⟨-, rfl, -⟩ := Update.pure_ok hp
+        obtain ⟨_, s₁', _, _, hcr, hp', -⟩ := Update.bind_ok hr'
+        obtain ⟨-, rfl, -⟩ := Update.pure_ok hp'
+        obtain ⟨rfl, -, -, hensT, -⟩ := Update.create_ok hcr
+        refine ⟨ens_settle hens hensT, ?_⟩
+        show Escrow.Step _ _ (abstraction ((s.remove cid).add
+          (.token ⟨⟨o.transfer.receiver, o.transfer.instrumentId, o.transfer.amount, none⟩⟩)).2)
+        rw [abstraction_settle hwf hl₀, ← hr]
+        exact Escrow.Step.accept _ _ _ _ (hpo hl₀) (Nat.le_succ _)
+      | _ => simp [Choices.body, Choice.body] at hb
+    | TransferInstruction_Update extraActors =>
+      cases t with
+      | tokenTransferOffer o =>
+        simp only [Choices.body, Choice.body, TokenTransferOffer.transferInstruction_update] at hb
+        obtain ⟨_, _, _, _, hr', -, -⟩ := Update.bind_ok hb
+        simp at hr'
+      | _ => simp [Choices.body, Choice.body] at hb
+    | TransferFactory_Transfer expectedAdmin transfer =>
+      cases t with
+      | tokenRules rr =>
+        have hr : transfer.sender = r := single (by simp [Choices.controllers, Choice.controllers])
+        simp only [Choices.body, Choice.body, Choices.consuming, Choice.consuming,
+          Bool.false_eq_true, ite_false] at hb
+        obtain ⟨_, s₁, _, _, hx, hp, -⟩ := Update.bind_ok hb
+        obtain ⟨-, rfl, -⟩ := Update.pure_ok hp
+        simp only [TokenRules.transferFactory_transfer] at hx
+        obtain ⟨_, x₁, _, _, h1, h2, -⟩ := Update.bind_ok hx
+        obtain ⟨-, hx₁⟩ := requireMatchExpected_ok h1; subst x₁
+        obtain ⟨_, x₂, _, _, h3, h4, -⟩ := Update.bind_ok h2
+        obtain ⟨-, hx₂⟩ := require_ok h3; subst x₂
+        obtain ⟨_, x₃, _, _, h5, h6, -⟩ := Update.bind_ok h4
+        obtain ⟨hpos, hx₃⟩ := require_ok h5; subst x₃
+        obtain ⟨_, x₄, _, _, h7, h8, -⟩ := Update.bind_ok h6
+        have hx₄ := assertDeadlineExceeded_ok h7; subst x₄
+        obtain ⟨_, x₅, _, _, h9, h10, -⟩ := Update.bind_ok h8
+        have hx₅ := assertWithinDeadline_ok h9; subst x₅
+        obtain ⟨_, s₂, _, _, h11, h12, -⟩ := Update.bind_ok h10
+        obtain ⟨hn₂, hoff₂, hens₂⟩ := consumeHoldingAmount_frame h11
+        have hwf₂ := (consumeHoldingAmount_ok (P := fun _ _ => false) hwf h11).1
+        have hfree₂ : ∀ q j, (abstraction s₂).free q j = (abstraction s).free q j -
+            (if transfer.sender = q ∧ transfer.instrumentId = j then transfer.amount else 0) :=
+          fun q j => by
+            have := (consumeHoldingAmount_okW (countsUnlocked_freeOf q j) hwf h11).2
+            simp only [abstraction]; rw [this]; simp
+        have hpend₂ := pending_eq_of_offers hoff₂
+        simp only [decide_eq_true_eq] at hpos
+        have hensAdd : ∀ {tok : TestToken}, Template.ensure tok = true →
+            ∀ c t', (s₂.add tok).2.lookup c = some t' → Template.ensure t' = true := by
+          intro tok htok c t' hl
+          rcases State.lookup_add hl with hl' | ⟨-, rfl⟩
+          · rcases hens₂ c t' hl' with h | h
+            · exact hens _ _ h
+            · exact h
+          · exact htok
+        split at h12
+        · rename_i hself
+          obtain ⟨_, _, _, _, hcr, hp', -⟩ := Update.bind_ok h12
+          obtain ⟨-, rfl, -⟩ := Update.pure_ok hp'
+          obtain ⟨rfl, -, -, hensT, -⟩ := Update.create_ok hcr
+          refine ⟨hensAdd hensT, ?_⟩
+          have hA : abstraction (s₂.add (.token { holding := { transferHoldingView transfer with
+              lock := none } })).2 =
+              { free := (abstraction s).free, pending := (abstraction s).pending,
+                nextId := s₂.nextId + 1 } := by
+            apply Escrow.State.ext
+            · funext q j; dsimp only
+              rw [free_add, hfree₂]
+              simp [freeOf, transferHoldingView]; grind
+            · funext c
+              rw [pending_add hwf₂, hpend₂]
+              split
+              · rename_i h; subst h
+                simp [transferOf?, abstraction, State.lookup_none_of_wf hwf hn₂]
+              · rfl
+            · rfl
+          rw [hA]
+          exact Escrow.Step.stutter _ _ _ (Nat.le_trans hn₂ (Nat.le_succ _))
+        · rename_i hother
+          obtain ⟨_, _, _, _, hcr, hp', -⟩ := Update.bind_ok h12
+          obtain ⟨-, rfl, -⟩ := Update.pure_ok hp'
+          obtain ⟨rfl, -, -, hensT, -⟩ := Update.create_ok hcr
+          have hens' := hensAdd hensT
+          refine ⟨hens', ?_⟩
+          have hA : abstraction (s₂.add (.tokenTransferOffer { transfer })).2 =
+              { free := Escrow.credit (abstraction s).free transfer.sender transfer.instrumentId
+                  (-transfer.amount)
+                pending := Escrow.put (abstraction s).pending s₂.nextId transfer
+                nextId := s₂.nextId + 1 } := by
+            apply Escrow.State.ext
+            · funext q j; dsimp only
+              rw [free_add, hfree₂, Escrow.credit_eq]
+              simp only [freeOf]
+              split <;> grind
+            · funext c
+              rw [pending_add hwf₂, hpend₂]
+              simp only [Escrow.put]
+              split <;> rfl
+            · rfl
+          have hfunds : transfer.amount ≤ (abstraction s).free transfer.sender transfer.instrumentId := by
+            have h0 := free_nonneg hwf' hens' transfer.sender transfer.instrumentId
+            rw [hA] at h0
+            simp only [Escrow.credit_eq, and_self, ite_true] at h0
+            grind
+          rw [hA, ← hr]
+          exact Escrow.Step.instruct _ _ _ _ hn₂ (Nat.lt_succ_self _) (Ne.symm hother) hpos hfunds
+      | _ => simp [Choices.body, Choice.body] at hb
+
+
+/-- Every contract on a reachable ledger satisfies its template's `ensure`. -/
+theorem reachable_ens {s : State} (h : Reachable TestToken Choice s) :
+    ∀ c t, s.lookup c = some t → Template.ensure t = true := by
+  induction h with
+  | empty => intro c t hl; simp [State.lookup, State.empty] at hl
+  | step c hprev hc ih => exact (step_escrow (reachable_wf hprev) ih hc).1
+
+/-- **Transfers refine the escrow spec (Stage 1).** Every commit on a
+reachable ledger is one step of the escrow system, taken by the commit's
 requester. -/
 theorem refines {s s' : State} {c : Commit TestToken Choice} {tx : Action}
     (hs : Reachable TestToken Choice s) (hc : applyCommit s c = .ok (s', tx)) :
-    Escrow.Step (abstraction s) c.requester (abstraction s') := by
-  sorry -- pending property
+    Escrow.Step (abstraction s) c.requester (abstraction s') :=
+  (step_escrow (reachable_wf hs) (reachable_ens hs) hc).2
 
 end Stage1

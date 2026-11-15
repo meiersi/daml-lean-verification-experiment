@@ -601,3 +601,28 @@ decided and why.
   `lock = none`.
 - **Awaiting review:** the escrow spec, the abstraction, `refines`, and what
   to pin (docs/stage1-escrow.md, "Design choices to review").
+
+## 2026-11-15 — `refines` proved (statement still awaiting review)
+
+- **Asked (maintainer).** "I'm not sure on the ROI of this model, but I
+  think it's worth seeing the proof to know better."
+- **Done.** `Stage1.refines` proved; axioms `[propext, Classical.choice,
+  Quot.sound]`. Not pinned. Pieces and sizes: docs/stage1-escrow.md, "The
+  proof, and what it cost". In short, ~75 generic lines in `LedgerLemmas`,
+  ~30 in `Bodies` (input-loop lemmas for any weight that counts unlocked
+  holdings), ~490 in `Escrow.lean`, of which `step_escrow` is ~310.
+- **New invariant.** `reachable_ens`: every active contract satisfies its
+  `ensure`. Needed for "free balances are not negative" (`instruct` and
+  `burn` need funds).
+- **Hard.** Nothing conceptually. Traps:
+  - `obtain ⟨-, rfl⟩` on `s' = s` from `require_ok` substituted away the
+    outer state `s`, not the intermediate one. Name the intermediate states
+    and `subst` them.
+  - `{ A with … }` elaborates to a `let`, which `rw` cannot see through;
+    write the records out in full.
+  - `omega` did not see through `ContractId` (a `Nat` abbreviation) in one
+    goal; `Nat.ne_of_lt` did.
+- **ROI.** The proof repeats the body destructuring a third time. That is
+  the strongest argument so far for lifting the commit skeleton into
+  `Ledger` with a generic "created minus consumed" lemma.
+- **Awaiting review:** the escrow statement and whether to pin it.

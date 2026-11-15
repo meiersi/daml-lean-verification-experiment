@@ -85,13 +85,25 @@ theorem archiveHolding_ok {hc : HoldingCid} {u : Unit}
     ∃ t, s.lookup hc.contractId = some t ∧ s' = s.remove hc.contractId := by
   cases hc <;> exact Update.archive_ok h
 
-/-- The input loop archives holdings of the sender for the instrument, and
-lowers any weight by their total, if it counts the sender and instrument. -/
-theorem consumeInputs_ok {sender : Party} {instr : InstrumentId} :
+/-- A weight that counts an unlocked holding by its view: its amount if
+`P` holds of the view's owner and instrument, else zero. The inputs and the
+change of a transfer are unlocked holdings.
+Model: the weights the input loop's lemmas apply to (balances, supply, free balances) -/
+def CountsUnlocked (w : TestToken → Decimal) (P : Party → InstrumentId → Bool) : Prop :=
+  ∀ t v, holdingView? t = some v → v.lock = none →
+    w t = if P v.owner v.instrumentId then v.amount else 0
+
+theorem countsUnlocked_weightOf (P : Party → InstrumentId → Bool) :
+    CountsUnlocked (weightOf P) P :=
+  fun _ _ hv _ => weightOf_of_view hv P
+
+/-- The input loop archives unlocked holdings of the sender for the
+instrument, and lowers any weight that counts them by their total. -/
+theorem consumeInputs_okW {w : TestToken → Decimal} (hw : CountsUnlocked w P)
+    {sender : Party} {instr : InstrumentId} :
     ∀ {l : List HoldingCid} {s s' : State} {amts : List Decimal} {as : List Action},
       s.WF → consumeInputs sender instr l e s = .ok (amts, s', as) →
-      s'.WF ∧ s'.sumBy (weightOf P) =
-        s.sumBy (weightOf P) - (if P sender instr then amts.sum else 0)
+      s'.WF ∧ s'.sumBy w = s.sumBy w - (if P sender instr then amts.sum else 0)
   | [], s, s', amts, as, hwf, h => by
     simp only [consumeInputs] at h
     obtain ⟨rfl, rfl, -⟩ := Update.pure_ok h
@@ -105,7 +117,7 @@ theorem consumeInputs_ok {sender : Party} {instr : InstrumentId} :
     obtain ⟨_, s₃, _, _, hi, h3, -⟩ := Update.bind_ok h2
     obtain ⟨hins, rfl⟩ := requireMatchExpected_ok hi
     obtain ⟨_, s₄, _, _, hk, h4, -⟩ := Update.bind_ok h3
-    obtain ⟨-, rfl⟩ := requireMatchExpected_ok hk
+    obtain ⟨hlock, rfl⟩ := requireMatchExpected_ok hk
     obtain ⟨_, s₅, _, _, ha, h5, -⟩ := Update.bind_ok h4
     obtain ⟨t', hl', rfl⟩ := archiveHolding_ok ha
     rw [hl] at hl'
@@ -113,23 +125,23 @@ theorem consumeInputs_ok {sender : Party} {instr : InstrumentId} :
     obtain ⟨rest, s₆, _, _, hrec, hp, -⟩ := Update.bind_ok h5
     obtain ⟨rfl, rfl, -⟩ := Update.pure_ok hp
     have hwf₁ := State.wf_remove hwf hc.contractId
-    obtain ⟨hwf₂, hbal⟩ := consumeInputs_ok hwf₁ hrec
+    obtain ⟨hwf₂, hbal⟩ := consumeInputs_okW hw hwf₁ hrec
     refine ⟨hwf₂, ?_⟩
-    rw [hbal, State.sumBy_remove _ hwf hl, weightOf_of_view hv, hown, hins]
+    rw [hbal, State.sumBy_remove _ hwf hl, hw t v hv hlock, hown, hins]
     simp only [List.sum_cons]
     split <;> grind
 
-/-- `consumeHoldingAmount` lowers any weight that counts the sender and
-instrument by exactly the transfer amount: the inputs go, the change comes
-back. -/
-theorem consumeHoldingAmount_ok {sender : Party} {l : List HoldingCid} {amount : Decimal}
+/-- `consumeHoldingAmount` lowers any weight that counts unlocked holdings of
+the sender and instrument by exactly the transfer amount: the inputs go, the
+change comes back. -/
+theorem consumeHoldingAmount_okW {w : TestToken → Decimal} (hw : CountsUnlocked w P)
+    {sender : Party} {l : List HoldingCid} {amount : Decimal}
     {instr : InstrumentId} {r : Option ContractId} (hwf : s.WF)
     (h : consumeHoldingAmount sender l amount instr e s = .ok (r, s', as)) :
-    s'.WF ∧ s'.sumBy (weightOf P) =
-      s.sumBy (weightOf P) - (if P sender instr then amount else 0) := by
+    s'.WF ∧ s'.sumBy w = s.sumBy w - (if P sender instr then amount else 0) := by
   simp only [consumeHoldingAmount] at h
   obtain ⟨amts, s₁, _, _, hc, h1, -⟩ := Update.bind_ok h
-  obtain ⟨hwf₁, hbal₁⟩ := consumeInputs_ok hwf hc
+  obtain ⟨hwf₁, hbal₁⟩ := consumeInputs_okW hw hwf hc
   split at h1
   · simp at h1
   split at h1
@@ -143,10 +155,24 @@ theorem consumeHoldingAmount_ok {sender : Party} {l : List HoldingCid} {amount :
     obtain ⟨-, rfl, -⟩ := Update.pure_ok hp
     obtain ⟨rfl, -⟩ := Update.create_ok hcr
     refine ⟨State.wf_add hwf₁ _, ?_⟩
-    rw [State.sumBy_add, hbal₁]
-    simp only [weightOf, holdingView?]
-    repeat' split
-    all_goals grind
+    rw [State.sumBy_add, hbal₁, hw _ _ rfl rfl]
+    split <;> grind
+
+/-- `consumeInputs_okW` for the weights `weightOf P`. -/
+theorem consumeInputs_ok {sender : Party} {instr : InstrumentId} {l : List HoldingCid}
+    {s s' : State} {amts : List Decimal} {as : List Action}
+    (hwf : s.WF) (h : consumeInputs sender instr l e s = .ok (amts, s', as)) :
+    s'.WF ∧ s'.sumBy (weightOf P) =
+      s.sumBy (weightOf P) - (if P sender instr then amts.sum else 0) :=
+  consumeInputs_okW (countsUnlocked_weightOf P) hwf h
+
+/-- `consumeHoldingAmount_okW` for the weights `weightOf P`. -/
+theorem consumeHoldingAmount_ok {sender : Party} {l : List HoldingCid} {amount : Decimal}
+    {instr : InstrumentId} {r : Option ContractId} (hwf : s.WF)
+    (h : consumeHoldingAmount sender l amount instr e s = .ok (r, s', as)) :
+    s'.WF ∧ s'.sumBy (weightOf P) =
+      s.sumBy (weightOf P) - (if P sender instr then amount else 0) :=
+  consumeHoldingAmount_okW (countsUnlocked_weightOf P) hwf h
 
 end
 

@@ -1,9 +1,10 @@
-# Stage 1: transfers refine an escrow spec (PROPOSAL, awaiting review)
+# Stage 1: transfers refine an escrow spec (proved; statement awaiting review)
 
-Proposed 2026-11-15. The Lean is in
-[`SpliceLean/Stage1/Escrow.lean`](../SpliceLean/Stage1/Escrow.lean); the
-theorem is stated with `sorry -- pending property`. Nothing is pinned or
-proved yet.
+Proposed 2026-11-15, and proved the same day so that the maintainer can judge
+its value ("I'm not sure on the ROI of this model, but I think it's worth
+seeing the proof to know better"). The Lean is in
+[`SpliceLean/Stage1/Escrow.lean`](../SpliceLean/Stage1/Escrow.lean). Nothing
+is pinned: the statement still awaits review.
 
 ## Why
 
@@ -119,7 +120,10 @@ three pinned, with `refines` as the headline.
    `put`, `drop`), `freeOf`, `abstraction`, the statement of `refines`, and
    its axioms.
 
-## Expected proof
+## The proof, and what it cost
+
+`refines` is proved without `sorry`; axioms `[propext, Classical.choice,
+Quot.sound]`. It needed the three pieces planned below. The plan was:
 
 By cases on the command, as for the other properties, reusing `body_spec`.
 It needs three things that are not there yet:
@@ -136,3 +140,34 @@ It needs three things that are not there yet:
 
 The abstraction is checked on the transfer scenario in
 `tests/SpliceLeanTests/Stage1.lean`, section "The escrow abstraction".
+
+**What was built** (2026-11-15):
+
+| Piece | Where | Non-blank lines |
+|---|---|---|
+| Exact lookup equations for `add`/`remove`, `lookup_of_mem`, `exec1_create_ensure` (generic) | `LedgerLemmas.lean` | ~75 |
+| The input loop's lemmas for any weight that counts unlocked holdings (`CountsUnlocked`); the old lemmas became corollaries | `Bodies.lean` | ~+30 |
+| Abstraction lemmas (`free_add`, `pending_add`, ...), `free_nonneg` | `Escrow.lean` | ~90 |
+| Frame lemmas: the input loop keeps every offer and the id counter | `Escrow.lean` | ~70 |
+| `step_escrow`: one commit is one step, and keeps the `ensure` invariant; by cases on command, template and choice | `Escrow.lean` | ~310 |
+| `reachable_ens`, `refines` | `Escrow.lean` | ~15 |
+
+For comparison: `body_spec` with its helpers is ~350 lines, and `ownership`,
+`total_supply` and `offer_consent` are 100–130 lines each, statements and
+helpers included.
+
+**Observations.**
+- **Nothing in it was hard.** Each case was mechanical. The work was in
+  bookkeeping: exact equations for the abstract state, field by field.
+- **The cost is repetition.** `step_escrow` destructures each choice body a
+  third time (after `body_spec` and the weight lemmas). The planned
+  "lift the skeleton into `Ledger`" and a generic "created minus consumed"
+  lemma would remove most of it. With them, a choice would be specified once,
+  as the contracts it creates and archives, and every property, this one
+  included, would read from that.
+- **It found one invariant the other properties did not need**: every active
+  contract satisfies its `ensure` (`reachable_ens`), so free balances are
+  never negative. Supply and ownership are equations and never needed it.
+- **Not yet derived from it:** the corollaries listed above (consent,
+  exactness, once, no overdraft). Each is an induction over abstract runs,
+  independent of the token code.

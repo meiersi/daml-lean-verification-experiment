@@ -285,7 +285,7 @@ def supplyAfter (cs : List (Commit TestToken Choice)) : Option Daml.Decimal :=
   | .error _ => false
 
 
-/-! ## The escrow abstraction along the transfer scenario (proposal)
+/-! ## The escrow abstraction along the transfer scenario
 
 `abstraction` (Escrow.lean) on real states: the steps `refines` would
 explain. Free balances are the tokens, pending transfers the offers. -/

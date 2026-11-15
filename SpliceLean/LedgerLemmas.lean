@@ -140,6 +140,78 @@ theorem lookup_add {s : State T} {t₀ t : T} {cid : ContractId}
     s.lookup cid = some t ∨ (cid = s.nextId ∧ t = t₀) :=
   lookup_append_single s.nextId cid t₀ t s.active h
 
+/-- `remove`, as an exact equation on lookups. -/
+theorem lookup_remove_eq (s : State T) (cid₀ cid : ContractId) :
+    (s.remove cid₀).lookup cid = if cid = cid₀ then none else s.lookup cid := by
+  simp only [lookup, remove, lookup_filter_ne]
+
+theorem mem_of_lookup {cid : ContractId} {t : T} :
+    ∀ {l : List (ContractId × T)}, l.lookup cid = some t → (cid, t) ∈ l
+  | [], h => by simp [List.lookup] at h
+  | (k, v) :: l, h => by
+    simp only [List.lookup] at h
+    split at h
+    · rename_i hc; cases h; simp only [beq_iff_eq] at hc; subst hc; simp
+    · exact List.mem_cons_of_mem _ (mem_of_lookup h)
+
+/-- In a well-formed ACS, nothing is active at or above the next fresh id. -/
+theorem lookup_none_of_wf {s : State T} (hwf : s.WF) {cid : ContractId}
+    (h : s.nextId ≤ cid) : s.lookup cid = none := by
+  cases hl : s.lookup cid with
+  | none => rfl
+  | some t => exact absurd (hwf.2 _ (mem_of_lookup hl)) (by simp; omega)
+
+theorem lookup_append_of_none {cid : ContractId} (m : List (ContractId × T)) :
+    ∀ {l : List (ContractId × T)}, l.lookup cid = none → (l ++ m).lookup cid = m.lookup cid
+  | [], _ => by simp
+  | (k, v) :: l, h => by
+    simp only [List.lookup] at h ⊢
+    split at h
+    · cases h
+    · rename_i hc; simp only [List.cons_append, List.lookup, hc]; exact lookup_append_of_none m h
+
+theorem lookup_append_of_some {cid : ContractId} {t : T} (m : List (ContractId × T)) :
+    ∀ {l : List (ContractId × T)}, l.lookup cid = some t → (l ++ m).lookup cid = some t
+  | [], h => by simp [List.lookup] at h
+  | (k, v) :: l, h => by
+    simp only [List.lookup] at h
+    split at h
+    · rename_i hc; simp only [List.cons_append, List.lookup, hc]; exact h
+    · rename_i hc; simp only [List.cons_append, List.lookup, hc]; exact lookup_append_of_some m h
+
+/-- `add` on a well-formed ACS, as an exact equation on lookups. -/
+theorem lookup_add_eq {s : State T} (hwf : s.WF) (t : T) (cid : ContractId) :
+    (s.add t).2.lookup cid = if cid = s.nextId then some t else s.lookup cid := by
+  simp only [add, lookup]
+  split
+  · rename_i hc; subst hc
+    rw [lookup_append_of_none _ (lookup_none_of_wf hwf (Nat.le_refl _))]
+    simp [List.lookup]
+  · rename_i hc
+    cases hl : s.active.lookup cid with
+    | some t' => exact lookup_append_of_some _ hl
+    | none =>
+      rw [lookup_append_of_none _ hl]
+      have : (cid == s.nextId) = false := by simpa using hc
+      simp [List.lookup, this]
+
+theorem lookup_of_mem_nodup {e : ContractId × T} :
+    ∀ {l : List (ContractId × T)}, (l.map (·.1)).Nodup → e ∈ l → l.lookup e.1 = some e.2
+  | [], _, he => by simp at he
+  | x :: l, hnd, he => by
+    rw [List.map_cons, List.nodup_cons] at hnd
+    rcases List.mem_cons.mp he with rfl | he'
+    · simp [List.lookup]
+    · have hne : e.1 ≠ x.1 := fun h => hnd.1 (h ▸ List.mem_map_of_mem he')
+      have : (e.1 == x.1) = false := by simpa using hne
+      simp only [List.lookup, this]
+      exact lookup_of_mem_nodup hnd.2 he'
+
+/-- In a well-formed ACS, every active entry is found by its id. -/
+theorem lookup_of_mem {s : State T} (hwf : s.WF) {e : ContractId × T} (he : e ∈ s.active) :
+    s.lookup e.1 = some e.2 :=
+  lookup_of_mem_nodup hwf.1 he
+
 end State
 
 theorem nodesOf_append {Ch : Type} (l₁ l₂ : List (Action T Ch)) :
@@ -160,6 +232,17 @@ theorem mem_of_sameParties {xs ys : List Daml.Party} (h : sameParties xs ys = tr
 
 section Exec1
 variable {Ch : Type} [Template T] [Choices T Ch] {e : Env} {s s' : State T} {a : Action T Ch}
+
+/-- A successful create command satisfies the template's `ensure`. -/
+theorem exec1_create_ensure {t : T} (h : exec1 e s (.create t) = .ok (s', a)) :
+    Template.ensure t = true := by
+  simp only [exec1] at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  rename_i hens
+  simpa using hens
 
 /-- What a successful create command implies: its signatories authorize it. -/
 theorem exec1_create_ok {t : T} (h : exec1 e s (.create t) = .ok (s', a)) :
