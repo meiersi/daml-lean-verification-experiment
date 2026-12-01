@@ -1,0 +1,15 @@
+daml-lean-verification-experiment
+Copyright 2026 Simon Meier
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This project contains material derived from Splice
+(https://github.com/hyperledger-labs/splice), release 0.10.2:
+Copyright (c) 2024 Digital Asset (Switzerland) GmbH and/or its affiliates.
+Licensed under the Apache License, Version 2.0.
+
+- The Daml modules under daml/stage1/ and daml/stage2/ that carry Splice's
+  copyright header are modified copies of Splice's token-standard code and
+  tests. Each one's header comment lists its sources and what was changed.
+- The Lean definitions under SpliceLean/ mirror that Daml code; each cites its
+  source in Splice.

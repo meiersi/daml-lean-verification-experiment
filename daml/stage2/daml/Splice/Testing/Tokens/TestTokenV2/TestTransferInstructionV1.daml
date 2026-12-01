@@ -1,3 +1,9 @@
+-- Copyright (c) 2024 Digital Asset (Switzerland) GmbH and/or its affiliates. All rights reserved.
+-- SPDX-License-Identifier: Apache-2.0
+--
+-- Modified in 2026 for daml-lean-verification-experiment: derived from Splice
+-- 0.10.2; the comment below lists the sources and the changes.
+
 -- | The V1 transfer tests of TestTokenV2, ported to the Stage 2 module.
 --
 -- Source (Splice 0.10.2, paths relative to `token-standard/`):
