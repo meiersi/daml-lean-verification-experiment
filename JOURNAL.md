@@ -851,3 +851,34 @@ Approach:
 Guidelines:
 - aim for simplicity and brevity, so that understanding your output is easy
 - in case of questions, ask first before acting
+
+## 2026-12-10 - Sidequest: the supply model, proposed (REVIEW POINT)
+
+- **Done.** `SpliceLean/Sidequest/SupplyModel.lean`: the model as specified
+  above. State: `balance` and `mintable`, both `Party → Decimal`. Steps,
+  each by one party: `mint` (admin, into its own balance), `approve`
+  (admin, a list of `(party, amount)`), `claim` (a party, at most its
+  mintable amount). Plus `Reachable` and an `example` showing approve-then-
+  claim is reachable. One model per instrument; the admin is a parameter.
+- **Decided.** Amounts must be non-negative, nothing more. The actor is part
+  of `Step`, so that the lenses can say who may change what. `approve` takes
+  a list so that one `IssuingMiningRound`
+  (`_refs/splice/daml/splice-amulet/daml/Splice/Round.daml`) or one
+  `ProcessRewardsV2_ProcessBatch`
+  (`.../Splice/Amulet/RewardAccountingV2.daml`) is one step.
+- **Gate.** Lean part green; `dpm test` not run: the sandbox cannot install
+  SDK 3.5.2 (403 from the SDK registry). No Daml changed.
+- **Questions before the refinement proofs.** Amulet does not refine the model
+  as it stands:
+  1. *Burns.* Transfers burn fees, and `Amulet_Expire` /
+     `LockedAmulet_ExpireAmulet` burn expired holdings (`Splice/Amulet.daml`);
+     TestTokenV1/V2 let the admin burn. Add a `burn` step? By whom: the owner,
+     or also the admin (expiry)?
+  2. *Transfers.* Every transfer moves `balance` between parties, which no
+     step allows. Add a supply-preserving `transfer` step, and if so with or
+     without an ownership check (that is the owner lens)? Or should the supply
+     lens track only the total instead of per-party balances?
+  3. *Expired approvals.* Coupons expire (`AppRewardCoupon_DsoExpire` and
+     siblings, `RewardCouponV2`'s `expiresAt`), which lowers `mintable`
+     without a claim. Add a `revoke` step by the admin?
+- **Awaiting review:** the model, and the three questions.
