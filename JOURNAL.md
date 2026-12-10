@@ -891,3 +891,19 @@ Answer:
   - what we care about is that the admin is in full control of the supply
 
 
+## 2026-12-10 - Sidequest: the supply model, revised (REVIEW POINT)
+
+- **Done.** Revised `SpliceLean/Sidequest/SupplyModel.lean` as answered:
+  a single `supply` instead of per-party balances; new steps `burn` and
+  `decline` (of part of anyone's approved mint), both open to anybody.
+  `mint`, `approve` and `claim` are unchanged except that they act on
+  `supply`.
+- **Decided.** `burn` and `decline` are bounded only below (`0 ≤ a`), not by
+  what is there: an upper bound cannot matter for the admin's control of the
+  supply, and leaving it out removes a proof obligation from every
+  refinement. `supply` and `mintable` can therefore go negative in the model.
+  If you would rather keep them non-negative, bound both steps.
+- **Gate.** Lean part green; `dpm test` still cannot run here (SDK 3.5.2
+  cannot be installed). No Daml changed.
+- **Awaiting review:** the revised model. Next, if agreed: the informal
+  refinement proofs, in Verso, for TestTokenV1, TestTokenV2 and Amulet.
