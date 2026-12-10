@@ -18,15 +18,15 @@ instrument; its admin is a parameter.
 * `approve`: the admin approves mints, any number, for any parties, in one
   step (Amulet: an `IssuingMiningRound`, or a batch of `RewardCouponV2`s);
 * `claim`: a party mints part of its mintable amount;
-* `burn`: anybody burns any amount;
-* `decline`: anybody declines any part of an approved mint (Amulet: a
-  beneficiary not claiming, or the admin expiring a coupon).
+* `burn`: anybody burns part of the supply;
+* `withdraw`: the admin withdraws part of any party's approved mint (Amulet:
+  expiring a coupon);
+* `decline`: a party declines part of its own approved mint.
 
-Amounts are non-negative. Only `mint` and `claim` raise `supply`: `mint` is
-the admin's, and `claim` never exceeds what the admin approved for the
-claiming party. `burn` and `decline` only lower amounts, so anybody may take
-them; they are not bounded by what is there, because that cannot matter for
-control of the supply.
+Amounts are non-negative, and no step takes more than there is, so `supply`
+and `mintable` stay non-negative. Only `mint` and `claim` raise `supply`:
+`mint` is the admin's, and `claim` never exceeds what the admin approved for
+the claiming party.
 -/
 
 namespace Sidequest.Supply
@@ -68,12 +68,15 @@ inductive Step (admin : Party) : State → Party → State → Prop
   /-- Party `p` mints `a` of its mintable amount. -/
   | claim (s : State) (p : Party) (a : Decimal) (ha : 0 ≤ a) (hle : a ≤ s.mintable p) :
       Step admin s p { supply := s.supply + a, mintable := credit s.mintable p (-a) }
-  /-- Anybody burns `a`. -/
-  | burn (s : State) (q : Party) (a : Decimal) (ha : 0 ≤ a) :
+  /-- Anybody burns `a` of the supply. -/
+  | burn (s : State) (q : Party) (a : Decimal) (ha : 0 ≤ a) (hle : a ≤ s.supply) :
       Step admin s q { s with supply := s.supply - a }
-  /-- Anybody declines `a` of what `p` may mint. -/
-  | decline (s : State) (q p : Party) (a : Decimal) (ha : 0 ≤ a) :
-      Step admin s q { s with mintable := credit s.mintable p (-a) }
+  /-- The admin withdraws `a` of what `p` may mint. -/
+  | withdraw (s : State) (p : Party) (a : Decimal) (ha : 0 ≤ a) (hle : a ≤ s.mintable p) :
+      Step admin s admin { s with mintable := credit s.mintable p (-a) }
+  /-- Party `p` declines `a` of what it may mint. -/
+  | decline (s : State) (p : Party) (a : Decimal) (ha : 0 ≤ a) (hle : a ≤ s.mintable p) :
+      Step admin s p { s with mintable := credit s.mintable p (-a) }
 
 /-- The states reachable from `State.init` by steps of any parties.
 Model: the supply model of the sidequest -/

@@ -907,3 +907,14 @@ Answer:
   cannot be installed). No Daml changed.
 - **Awaiting review:** the revised model. Next, if agreed: the informal
   refinement proofs, in Verso, for TestTokenV1, TestTokenV2 and Amulet.
+
+## 2026-12-10 - Sidequest: the supply model, caps and withdraw (REVIEW POINT)
+
+- **Done.** As answered in review: `burn` is capped by `supply`; `decline`
+  is split into `withdraw` (the admin, any party's approved mint) and
+  `decline` (a party, its own), both capped by `mintable`. `supply` and
+  `mintable` now stay non-negative.
+- **Gate.** Lean part green; `dpm test` still cannot run here. No Daml
+  changed.
+- **Awaiting review:** the model. Next, if agreed: the informal refinement
+  proofs, in Verso, for TestTokenV1, TestTokenV2 and Amulet.
