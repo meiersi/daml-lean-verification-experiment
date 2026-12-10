@@ -819,3 +819,35 @@ decided and why.
   exactly the V1 controllers.
 - **Awaiting review:** the spec and abstraction, and how the Stage 1
   properties translate.
+
+## 2026-11-10 - Sidequest: figuring out simple and clear properties
+
+Goal: figure out how to specify the main correctness theorems of a token registry implementation.
+
+Objectives:
+- simplicity: leave out details not relevant for a reader to be sure that there's no unwanted behavior
+- factoring: split the load across multiple "lenses" where helpful, e.g., owner controls outflows, registry admin controls total supply
+- implementation coverage: build properties that work for all token registries; use Amulet, TestTokenV1, and TestTokenV2 as a first target and testbed
+- feature coverage: cover the APIs and flows of both token standard v2 and v1, transfers and allocations
+
+Approach:
+- use refinement as the main approach to specify correctness
+- start with total supply and the following model
+  - state: two maps, one for the balances of parties, one for the mints approved for parties to mint
+  - transitions:
+    - admin direct mints into their own balance
+    - admin approves multiple mints for multiple parties
+    - party mints part of their mintable balance
+  - note:
+    - multiple mint approval is required for Amulet: the creation of IssuingMiningRound approves the mints for all coupons associated to that round, the same for creating a batch of
+- build formal definition of the model
+- stop for my review
+- buid high-level, informal proofs for the refinement of
+  - use verso (or if appropriate verso-blueprint) to present that
+  - use the Daml code from the Splice repo as your orientation point
+    - ignore splice-dso-governance, the properties should be provable on splice-amulet alone
+- stop for my review
+
+Guidelines:
+- aim for simplicity and brevity, so that understanding your output is easy
+- in case of questions, ask first before acting
