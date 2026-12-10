@@ -882,3 +882,12 @@ Guidelines:
      siblings, `RewardCouponV2`'s `expiresAt`), which lowers `mintable`
      without a claim. Add a `revoke` step by the admin?
 - **Awaiting review:** the model, and the three questions.
+
+Answer:
+- focus the model on total supply only:
+  - track only a single minted balance (the total supply) instead of per-party balances
+  - allow anybody to burn, as that does not increase the total supply
+  - allow anybody to decline a mint
+  - what we care about is that the admin is in full control of the supply
+
+
