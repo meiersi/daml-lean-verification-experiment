@@ -1,0 +1,21 @@
+name = "supply-refinement"
+defaultTargets = ["supply-refinement"]
+
+# A separate package so that the main one keeps no dependencies: Verso is
+# needed only for this document.
+
+[[require]]
+name = "verso"
+git = "https://github.com/leanprover/verso.git"
+rev = "v4.35.0"
+
+[[require]]
+name = "splice-lean"
+path = "../.."
+
+[[lean_lib]]
+name = "SupplyRefinement"
+
+[[lean_exe]]
+name = "supply-refinement"
+root = "Main"

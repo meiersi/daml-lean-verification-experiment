@@ -36,7 +36,10 @@ open Daml
 /-- The abstract state: the total supply, and approved mints per party.
 Model: the supply model of the sidequest (JOURNAL.md, 2026-11-10) -/
 structure State where
+  /-- The total amount minted and not burned. -/
   supply : Decimal
+  /-- What the admin approved for each party to mint, not yet minted,
+  withdrawn or declined. -/
   mintable : Party → Decimal
 
 /-- The initial state: nothing minted, nothing approved.

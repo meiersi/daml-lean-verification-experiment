@@ -918,3 +918,41 @@ Answer:
   changed.
 - **Awaiting review:** the model. Next, if agreed: the informal refinement
   proofs, in Verso, for TestTokenV1, TestTokenV2 and Amulet.
+
+## 2026-12-10 - Sidequest: informal refinement proofs (REVIEW POINT)
+
+- **Done.** `docs/supply-refinement/`: a Verso document (its own Lake
+  package, so the main package keeps no dependencies) with informal proofs
+  that TestTokenV1, TestTokenV2 and Amulet refine the supply model. It shows
+  the model's definitions from the Lean source. Build: `cd
+  docs/supply-refinement && lake build && lake exe supply-refinement`; HTML
+  in `_out/html-multi/`. Plain Verso, not verso-blueprint: the proofs are
+  informal, so there is nothing yet to link to Lean statements. The model's
+  `State` fields gained docstrings (Verso requires them).
+- **Refinement** is: an abstraction from the ACS, and each commit is zero or
+  more model steps, each taken by a party acting in the commit. The
+  abstraction always counts holdings for `supply`, and *mint rights*
+  (contracts that a choice turns into new holdings) for `mintable`.
+- **Results.** TestTokenV1 refines the model, with `mint` and `burn` only,
+  once its `Holding` interface is closed (upstream, a counterfeit input holding
+  raises supply). TestTokenV2 refines it for mint offers; mint allocations are
+  claimed by executors, and iterated mint allocations are unbounded mint
+  rights. Amulet refines it for owner-claimed rewards, given an invariant on
+  round phases; four mechanisms do not fit: validators claiming for users,
+  `RewardCoupon_AssignBeneficiaries` (which can also inflate by rounding, at
+  most 10⁻⁹ per coupon), the development fund manager, and the DevNet tap.
+- **Hard.** Choosing what counts as a mint right in Amulet. V1 coupons only
+  get a value when their round starts issuing, so `approve` is
+  `AmuletRules_MiningRound_StartIssuing`, and coupon creation by validators
+  and users must count zero. That needs the round-phase invariant.
+- **Sources.** Two agents surveyed the code
+  (`_refs/splice/daml/splice-amulet/`, `_refs/splice/token-standard/`); I
+  checked their surprising claims against the code before using them:
+  counterfeit inputs (`TestTokenV1.daml` L262), extra legs on iterated
+  allocations (`Allocations.daml` L400-L414, `TestTokenV2/Allocation.daml`
+  L336-L392), zero fees (`AmuletRules.daml` L1609), coupon ownership checks,
+  `AssignBeneficiaries` rounding (`Amulet.daml` L740-L772), the DevNet tap
+  (L400) and the development fund (L845, `Amulet.daml` L630-L687).
+- **Awaiting review:** the proofs, and which proposed model changes (assign,
+  delegate, unbounded approvals, rounding) to adopt, versus reporting the gaps
+  as findings in the code.
