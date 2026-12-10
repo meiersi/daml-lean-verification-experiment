@@ -5,28 +5,34 @@ open Verso.Genre Manual
 
 #doc (Manual) "Token registries refine the supply model" =>
 
-Informal proofs that four token registries refine the supply model: who can
+Informal proofs that five token registries refine the supply model: who can
 change an instrument's total supply, and by how much. The model is formal
 (`SpliceLean/Sidequest/SupplyModel.lean`); the proofs below are not.
 
 The code is Splice 0.10.2, as checked out in `_refs/splice` (paths below are
-relative to it), except for Circle's stablecoin (see its chapter). `UA` abbreviates
+relative to it), except for Circle's stablecoin and the DA registry (see their chapters). `UA` abbreviates
 `token-standard/splice-token-standard-utils/daml/Splice/TokenStandard/Utils/Internal/Allocations.daml`.
 
-*Short answer.* Under the assumptions below, all four registries refine the
-model: TestTokenV1 with `mint` and `burn` only, Circle's stablecoin without
-`decline` and `assign`, TestTokenV2 and Amulet with the whole model. The
+*Short answer.* Under the assumptions below, all five registries refine the
+model: TestTokenV1 with `mint` and `burn` only, Circle's stablecoin and the
+DA registry without `assign`, TestTokenV2 and Amulet with the whole model. The
 proofs found three things to report upstream (last
 section): rounding when coupons are reassigned, unbounded minting through
 iterated mint allocations, and transfers to the DSO that are logged as burns
-but stay spendable.
+but stay spendable. A fourth, F4, is proposed: batch settlement runs any
+allocation implementation with the admin's authority.
 
 # Assumptions
 
 * *A1. Closed vetting.* Only the registry's own packages, and the standard's,
   are vetted, so every contract that implements `Holding` is one of the
   registry's holdings. Without it, TestTokenV1 accepts counterfeit inputs
-  (see there). `docs/upstream-bugs.md` has a TODO to remove this assumption.
+  (see there), and batch settlement in TestTokenV2, Amulet and the DA
+  registry hands the admin's authority to any allocation (F4). In Canton,
+  the participants hosting the admin must have vetted every package whose
+  code runs with the admin's authority, so A1 holds as long as the admin's
+  participants vet only the registry's and the standard's packages.
+  `docs/upstream-bugs.md` has a TODO to remove this assumption.
 * *A2. No iterated mint allocations* (TestTokenV2). They are unbounded mint
   rights; finding F2 proposes to forbid them.
 * *A3. Not DevNet* (Amulet): `isDevNet` is false, so the faucet
@@ -319,10 +325,94 @@ duplicated by `applyConfigureMinter` (`State.daml` L818-L835). And the
 `TotalSupply` counter drifts from `supply` exactly by the admin's direct
 mints and root actions.
 
+# The DA registry
+
+`DACH-NY/canton-network-apps` at `4b0ba44` (in `repos/da-registry`, not a
+reference checkout). Paths are relative to `app/registry/daml/registry/`:
+`H/` is `utility-registry-holding-v0/src/main/daml/Utility/Registry/Holding/V0`,
+`R/` is `utility-registry-v0/src/main/daml/Utility/Registry/V0` and `A/` is
+`utility-registry-app-v0/src/main/daml/Utility/Registry/App/V0`. The admin is
+the instrument's `registrar` (`H/Holding.daml` L62). Every registry contract
+that can create holdings is also signed by a `provider`; the provider never
+acts without the registrar, so it needs no assumption. Batch settlement uses
+`splice-token-standard-utils-2.0.0.dar`, as Circle's does.
+
+*Abstraction.* `supply` sums `Holding` amounts for the instrument, locked or
+not (`H/Holding.daml` L24-L56). The mint rights:
+
+* a `MintOffer` (`A/Model/Mint.daml` L120-L170): `mint.amount`, for
+  `mint.holder`;
+* a V2 allocation from the mint account: the total of its legs, for its
+  executors, as in TestTokenV2.
+
+*Claim.* Under A1, every commit is zero or more steps of the model.
+
+*Proof.*
+
+* *Root actions are the admin's.* A holding is signed by the registrar, its
+  owner and its lockers (`H/Holding.daml` L47): a root create is a `mint` by
+  the admin, a root archive a `burn`. Mint offers are signed by the provider
+  and the registrar (L129): a root create is `approve`, a root archive
+  `withdraw`.
+* *Offering a mint is `approve`.* `AllocationFactory_OfferMint`
+  (`A/Service/AllocationFactory.daml` L665-L715) is the registrar's.
+* *Accepting a mint offer is a `claim`.* `MintOffer_Accept` (L134-L148) is
+  the holder's; it consumes the offer and creates one holding of exactly
+  `mint.amount` (`acceptMint`, L265-L310). Rejecting it (L150) is a
+  `decline` by the holder, cancelling it (L162) a `withdraw` by the
+  registrar.
+* *Mint requests.* A holder's `MintRequest` is not a right: only the
+  registrar can accept it (`MintRequest_Accept`, L60-L73), which is a `mint`
+  by the admin.
+* *Burns.* `BurnRequest_Accept` (`A/Model/Burn.daml` L65-L91, registrar) and
+  `BurnOffer_Accept` (L184-L215, holder) archive the holder's inputs and
+  return the change: a `burn` by the actor.
+* *Holding choices are moves.* Split and merge (`H/Holding.daml` L190-L251,
+  registrar, or the operator through the registrar service), unlock (L152,
+  the lockers) and force transfer (L74-L137, registrar, to itself) keep the
+  amount. Locking and the old transfer choices are disabled, as are all
+  choices in `R/Holding/{Mint,Burn,Lock,Unlock,ForceTransfer}.daml`.
+* *Transfers are moves.* Every V1 path goes through `collapseAction`
+  (`H/Util.daml` L71-L242). It fetches inputs as `Holding`, requires
+  `0 < output ≤ input` (L133), creates the output and the remainder, and
+  archives all inputs (L241). This covers direct, two-step and preapproved
+  transfers, V1 allocations, and the locks and unlocks of offers and
+  requests (`R/Rule/Transfer.daml` L49-L124).
+* *V2 allocations.* Allocating locks the inputs (a move) and needs the
+  account's principal (`A/Service/AllocationFactory.daml` L193). For the mint
+  account that is the registrar, so creating a mint allocation is
+  `approve`. A mint allocation takes no inputs, does not iterate, and has
+  only sender legs; a burn allocation does not iterate and has only receiver
+  legs (`R/Holding/TokenApiUtilsV2.daml` L109-L207). Settling an allocation
+  (`settleAllocationV2`, `R/Rule/Transfer.daml` L495-L604) burns its locked
+  inputs and creates them again plus its net credit (`UA` L180-L195).
+  * In a batch (`A/Service/AllocationFactory.daml` L316, then `UA`
+    L377-L465), both sides of every leg are allocated, so the credits cancel
+    except on mint and burn legs. A mint leg is a `claim` by the executor
+    that submits the batch, bounded by the mint allocation, which settling
+    consumes. A burn leg is a `burn`.
+  * Withdrawing an allocation (`R/Holding/AllocationV2.daml` L64, the
+    principal) unlocks it; for a mint allocation that is a `withdraw` by the
+    registrar. Cancelling it (L80) by the executors is a `decline`.
+  * Settling outside a batch needs the admin among the actors (L96), and so
+    does `TransferRule_SettleAllocationV2` (`R/Rule/Transfer.daml` L169):
+    what they create beyond their inputs is a `mint` by the admin.
+* *Burn and mint at once.* `AllocationFactory_InternalBurnMint` (L370,
+  provider and registrar) burns and creates any amounts: `burn` and `mint`
+  by the admin.
+
+*Why A1.* `collapseAction` and the allocation paths fetch inputs as
+`Holding`, so counterfeit holdings are rejected. Batch settlement is not
+protected that way: it exercises `Allocation_Settle`, which is
+`controller actors`, with `actors = admin :: executors`, and the factory
+supplies the registrar's authority. Without A1, an executor could include an
+allocation of its own template whose `settle` creates a `Holding` owned by
+the executor, signed by the registrar and the executor. See F4.
+
 # Findings to report
 
 F1, F2 and F3 are listed in `docs/upstream-bugs.md` as B4, B5 and B6. The
-proof for Circle's stablecoin found nothing new to report.
+proof for Circle's stablecoin found nothing new to report. F4 is proposed.
 
 * *F1. Rounding inflates reassigned coupons* (Amulet).
   `RewardCoupon_AssignBeneficiaries` computes each share as
@@ -351,3 +441,14 @@ proof for Circle's stablecoin found nothing new to report.
   by the choice. For the model this is harmless: the archive is a burn by the
   DSO. Proposal: burn such outputs in the choice itself, or document the
   convention.
+* *F4. Batch settlement hands the admin's authority to any allocation*
+  (TestTokenV2, Amulet, the DA registry; proposed, not yet agreed).
+  `settlementFactoryV2_settleBatchDefaultImpl` (`UA` L377-L400) exercises
+  `Allocation_Settle` (`controller actors`) on each allocation the executors
+  list, with the admin among the actors, from a factory the admin signs. Only
+  the view's `admin` and settlement are checked (`UA` L434-L435), not the
+  template. So the code of any `Allocation` implementation runs with the
+  admin's authority, and could create holdings. Under A1 that code is the
+  registry's own, and in Canton the admin's participants must have vetted
+  it. Circle's factory checks the template (`Allocation/Factory.daml`
+  L366-L381); the others should too, or the utils should do it.

@@ -145,5 +145,12 @@ L259-L280) fetches inputs through the `Holding` interface and checks only
 owner, instrument and lock, so a party could pass a holding of its own
 template, signed by itself alone, and get real `Token`s for it. To drop the
 assumption, registries should fetch inputs as their own template (as
-TestTokenV2 does), or check the template id. Check Amulet's token-standard
-paths for the same pattern, then decide whether to report it.
+TestTokenV2 does), or check the template id. Amulet's token-standard
+paths have a related pattern, found by the supply sidequest (proposed finding
+F4): batch settlement (`settlementFactoryV2_settleBatchDefaultImpl`, used by
+Amulet's `ExternalPartyAmuletRules` L181, TestTokenV2's `TokenRules` L79 and
+the DA registry's `AllocationFactory` L316) exercises `Allocation_Settle` on
+any allocation the executors list, with the admin's authority, without
+checking its template. Circle's stablecoin checks it. In Canton the admin's
+participants must vet the allocation's package, so this rests on their
+vetting.

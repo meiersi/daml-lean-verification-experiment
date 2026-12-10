@@ -1026,3 +1026,26 @@ Small nit: the 'Sidequest.' prefix in the verso proofs is confusing for readers.
 - **Proposal.** Add `stablecoin-canton` to `scripts/refs.tsv` so the
   citations resolve under `_refs/`; not done, as it changes the setup.
 - **Awaiting review:** A6 and the Circle chapter.
+
+### 2026-12-10: the DA registry refines the supply model (REVIEW POINT)
+
+- **Asked.** Add the informal supply refinement proof for the DA registry
+  (`repos/da-registry`, `DACH-NY/canton-network-apps` at `4b0ba44`).
+- **Done.** A new chapter in `docs/supply-refinement/`. The admin is the
+  registrar. Mint rights are `MintOffer`s (for the holder) and mint-account
+  V2 allocations (for the executors). Accepting an offer is a `claim`;
+  rejecting it a `decline`; offering, cancelling and the registrar's mint
+  allocations are `approve`/`withdraw`. Burns are `burn`; everything else,
+  through `collapseAction` or `settleAllocationV2`, is a move. Mint
+  allocations cannot iterate, so B5 does not apply. No new assumption beyond
+  A1.
+- **Proposed finding F4.** Batch settlement in the Splice utils runs
+  `Allocation_Settle` on any allocation with the admin's authority, without
+  checking the template; used by TestTokenV2, Amulet
+  (`ExternalPartyAmuletRules.daml` L181) and the DA registry. Circle checks
+  the template. Safe under A1, and in Canton the admin's participants must
+  vet the package. Recorded in the A1 TODO of `docs/upstream-bugs.md`; A1's
+  text now says the admin's vetting is what makes it hold.
+- **Method.** A subagent inventoried every holding create and archive; I
+  checked the mint, burn, allocation and batch claims against the code.
+- **Awaiting review:** the DA registry chapter and F4.
