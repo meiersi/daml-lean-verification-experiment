@@ -956,3 +956,15 @@ Answer:
 - **Awaiting review:** the proofs, and which proposed model changes (assign,
   delegate, unbounded approvals, rounding) to adopt, versus reporting the gaps
   as findings in the code.
+
+Add 'assign', but do not add unbounded delegations or mints. Instead make the following assumptions for Amulet:
+- not DevNet
+- all parties only create ValidatorRight contracts for themselves, which is justified as ValidatorRewards only stem from traffic purchases they create by themselves.
+- vetting state is closed, so no fake interfaces (albeit add a TODO to the upstream bugs to get rid of that assumption)
+
+Report findings:
+- rounding
+- iterated minting allocation should be forbidden
+- anything else?
+
+Small nit: the 'Sidequest.' prefix in the verso proofs is confusing for readers.
