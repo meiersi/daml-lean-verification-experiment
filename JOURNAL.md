@@ -991,3 +991,14 @@ Small nit: the 'Sidequest.' prefix in the verso proofs is confusing for readers.
   event log and the ledger disagree on supply. Not added to
   `docs/upstream-bugs.md` until confirmed.
 - **Awaiting review:** A5, F3, and the restated proofs.
+
+### 2026-12-10: A5 agreed, F3 recorded as B6
+
+- **Answers.** A5 agreed. F3 "mostly yes": all callers of the transfer with
+  DSO authority archive the created Amulet.
+- **Checked.** An output to the DSO needs DSO authority (receivers are
+  controllers, `AmuletRules.daml` L1077); the ANS callers archive it
+  (`Ans.daml` L123, L162).
+- **Done.** A5 marked agreed in the Verso document; F3 restated with the
+  callers' convention and added to `docs/upstream-bugs.md` as B6 (low
+  severity, hardening).

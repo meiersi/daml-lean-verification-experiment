@@ -33,8 +33,7 @@ but stay spendable.
 * *A4. Validator rights are for oneself* (Amulet): every `ValidatorRight` has
   `user = validator`. Validator rewards stem from traffic purchases, which a
   party makes for itself.
-* *A5. The development fund manager acts for the DSO* (Amulet). Proposed, not
-  yet agreed: the manager named in the DSO's `AmuletRules` configuration
+* *A5. The development fund manager acts for the DSO* (Amulet): the manager named in the DSO's `AmuletRules` configuration
   counts as the admin when it allocates or withdraws development fund coupons.
   The pool it allocates from is the DSO's.
 
@@ -227,8 +226,7 @@ break it; the proof then needs the rate frozen at the first issuing round.
 
 # Findings to report
 
-F1 and F2 are listed in `docs/upstream-bugs.md` as B4 and B5; F3 awaits the
-maintainer's decision.
+F1, F2 and F3 are listed in `docs/upstream-bugs.md` as B4, B5 and B6.
 
 * *F1. Rounding inflates reassigned coupons* (Amulet).
   `RewardCoupon_AssignBeneficiaries` computes each share as
@@ -245,11 +243,15 @@ maintainer's decision.
   mint account, that lets the executors mint any amount, as often as they
   like, once the admin has accepted a single allocation. Proposal: forbid
   iterated settlement for the mint account. Found by reading; not tested.
-* *F3. Transfers to the DSO are logged as burns but stay spendable* (Amulet;
-  proposed, not yet agreed). An output to the DSO party is reported as a burn
+* *F3. Transfers to the DSO are logged as burns but stay spendable* (Amulet).
+  An output to the DSO party is reported as a burn
   in the transfer events (`AmuletRules.daml` L1721), but the transfer still
   creates a live `Amulet` owned by the DSO (L1706-L1714), which the DSO can
   spend later. Supply computed from the event log then differs from supply on
-  the ledger. For the model this is harmless (the DSO spending it is a DSO
-  step), but the two accounts should agree, or the convention should be
-  documented.
+  the ledger, unless the caller archives it. Such an output needs the DSO's
+  authority (the receiver is a controller, `transferControllers`, L1077), and
+  today's callers with that authority archive it in the same transaction
+  (`Ans.daml` L123, L162). So the log is right by the callers' convention, not
+  by the choice. For the model this is harmless: the archive is a burn by the
+  DSO. Proposal: burn such outputs in the choice itself, or document the
+  convention.

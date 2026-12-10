@@ -118,6 +118,23 @@ Found by the supply sidequest (finding F2), by reading only; not tested.
 - **Suggested fix.** Reject `nextIterationFunding` on allocations whose
   authorizer is the mint account (and likewise extra legs on them).
 
+## B6. Amulet: a transfer to the DSO is logged as a burn but creates an Amulet
+
+Found by the supply sidequest (finding F3), by reading only; low severity.
+
+- **Where.** `splice-amulet/daml/Splice/AmuletRules.daml` L1706-L1714 (each
+  output, including one owned by the DSO, creates an `Amulet`) and L1721
+  (an output to the DSO is logged against `burnAccount`).
+- **What happens.** The event log reports a burn, while the ledger holds a
+  live Amulet owned by the DSO. Outputs to the DSO need its authority (the
+  receiver is a controller, L1077), and today's callers with that authority
+  archive the Amulet in the same transaction (`splice-amulet-name-service/daml/Splice/Ans.daml`
+  L123, L162). So the log is right by the callers' convention only.
+- **Expected** (maintainer, 2026-12-10): mostly agreed; the callers happen to
+  archive the Amulet.
+- **Suggested fix.** Archive (or do not create) outputs to the DSO inside the
+  transfer, or document that callers must archive them.
+
 ## TODO: drop the closed-vetting assumption
 
 The supply proofs assume closed vetting (assumption A1 in
