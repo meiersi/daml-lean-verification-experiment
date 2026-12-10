@@ -5,17 +5,18 @@ open Verso.Genre Manual
 
 #doc (Manual) "Token registries refine the supply model" =>
 
-Informal proofs that three token registries refine the supply model: who can
+Informal proofs that four token registries refine the supply model: who can
 change an instrument's total supply, and by how much. The model is formal
 (`SpliceLean/Sidequest/SupplyModel.lean`); the proofs below are not.
 
 The code is Splice 0.10.2, as checked out in `_refs/splice` (paths below are
-relative to it). `UA` abbreviates
+relative to it), except for Circle's stablecoin (see its chapter). `UA` abbreviates
 `token-standard/splice-token-standard-utils/daml/Splice/TokenStandard/Utils/Internal/Allocations.daml`.
 
-*Short answer.* Under the assumptions below, all three registries refine the
-model: TestTokenV1 with `mint` and `burn` only, TestTokenV2 and Amulet with
-the whole model. The proofs found three things to report upstream (last
+*Short answer.* Under the assumptions below, all four registries refine the
+model: TestTokenV1 with `mint` and `burn` only, Circle's stablecoin without
+`decline` and `assign`, TestTokenV2 and Amulet with the whole model. The
+proofs found three things to report upstream (last
 section): rounding when coupons are reassigned, unbounded minting through
 iterated mint allocations, and transfers to the DSO that are logged as burns
 but stay spendable.
@@ -36,6 +37,13 @@ but stay spendable.
 * *A5. The development fund manager acts for the DSO* (Amulet): the manager named in the DSO's `AmuletRules` configuration
   counts as the admin when it allocates or withdraws development fund coupons.
   The pool it allocates from is the DSO's.
+* *A6. Circle's role holders act for the admin* (Circle): the owner, the
+  master minter and the minter controllers recorded in
+  `CircleStablecoinState` count as the admin, and only they can produce
+  signatures with their registered keys. Relayers only carry signed intents.
+  This is the stablecoin's design: a minter controller may raise its minter's
+  allowance without bound, so the admin's control of supply is Circle's
+  control of these keys.
 
 # The model
 
@@ -224,9 +232,97 @@ break it; the proof then needs the rate frozen at the first issuing round.
   Settling a single allocation outside a batch needs the DSO among the
   actors; whatever it creates beyond its inputs is a `mint` by the DSO.
 
+# Circle's stablecoin
+
+`circlefin/stablecoin-canton` at `6a5ed81` (in `repos/stablecoin-canton`, not
+yet a reference checkout). Paths are relative to
+`circle-stablecoin/daml/Circle/Stablecoin/`. The admin is
+`instrumentId.admin`. Batch settlement uses the vendored
+`splice-token-standard-utils-2.0.0.dar`, whose `UA` code is the same as
+Splice 0.10.2's, line numbers included.
+
+*Abstraction.* `supply` sums `CircleStablecoinHolding` amounts, locked or not
+(`Holding.daml` L41-L51). The mint rights are minter allowances:
+`mintable p` is the `allowance` of the `CircleStablecoinMinterState` for `p`
+(`Instrument/MinterState.daml` L83-L95) if `p` is in the `enabledMinters` of
+the `CircleStablecoinState` (`State.daml` L159-L178), and zero otherwise. If
+the admin has created several minter states for `p`, take their sum.
+
+The on-ledger `CircleStablecoinTotalSupply` counter is not part of `α`. The
+registry's own paths keep it equal to `supply`; the admin's root actions and
+a direct `Preapproval_Mint` (below) bypass it, as Circle documents
+(`Holding/Preapproval.daml` L99-L108).
+
+*Claim.* Under A6, every commit is zero or more steps of the model. A1 is not
+needed: every path fetches its inputs as `CircleStablecoinHolding`, not
+through the `Holding` interface (`Transfer/Settlement.daml` L42-L63,
+`Transfer/Factory.daml` L288, `Allocation/Dispatch.daml` L99-L104).
+
+*Proof.*
+
+* *Root actions are the admin's.* A holding is signed by the admin and its
+  owner, who is never the admin (`Holding.daml` L48-L51): a root create is a
+  `mint` by the admin, a root archive a `burn`. Minter and issuer states are
+  signed by the admin alone, so root creates and archives of them are
+  `approve` or `withdraw` by the admin.
+* *Allowances change through signed intents.*
+  `CircleStablecoinState_ExerciseChoiceFromIntent` (`State.daml` L345-L392)
+  is controlled by an allowed relayer, but acts only on an intent signed with
+  the keys registered for its actor, who must hold the matching role
+  (`isAuthorizedIntentActor`, L404). By A6 the actor is the admin:
+  * `applyConfigureMinter` (L836) enables the minter or sets its allowance:
+    `approve` or `withdraw` by the difference;
+  * `applyIncrementMinterAllowance` (L880): `approve`;
+  * `applyRemoveMinter` (L921) removes the minter and archives its state:
+    `withdraw` of all of it;
+  * the other intents (roles, keys, controllers, pause, blocklist, metadata,
+    monitors, relayers) leave both totals unchanged.
+* *Minting is a claim.* `mint` (`Transfer/Factory.daml` L219-L255), reached
+  through `TransferFactory_Transfer` from the mint account, or through
+  `CircleMintFactory_Mint` (`Transfer/MintFactory.daml` L66-L102), is
+  controlled by the minter alone. It needs the minter enabled and its
+  allowance at least the amount, decrements the allowance by the amount, and
+  creates a holding of the amount through the recipient's preapproval
+  (`Holding/Preapproval.daml` L109-L147). So it is a `claim` by the minter of
+  a right already counted.
+* *Direct mints are the admin's.* `Preapproval_Mint` exercised directly
+  (controllers admin and minter) creates a holding without touching the
+  allowance: a `mint` by the admin.
+* *Burning is a burn.* `burn` (`Transfer/Factory.daml` L258-L329), reached
+  through a transfer to the burn account or `CircleMintFactory_Burn`, lets an
+  enabled minter archive its own holdings and get back the change: a `burn`
+  by the minter. The allowance is not refunded.
+* *Transfers are moves.* Splits (L125-L176), direct and preapproved transfers
+  (`Transfer/Settlement.daml` L71-L104), locking for a two-step transfer
+  (`Transfer/Factory.daml` L415-L439), and accepting, rejecting or
+  withdrawing the instruction (`Transfer/Instruction.daml` L202-L308) archive
+  inputs worth at least the amount and create the amount plus the change, or
+  unlock a holding as it was. The V1 transfer API goes through the same V2
+  code (`transferFactoryV1_transferDefaultImplUsingV2`).
+* *Allocations are moves.* Allocations involving the mint or burn account
+  are refused (`Allocation/Factory.daml` L237-L244), and the template only
+  admits basic accounts (`Allocation.daml` L144-L151). Allocating locks the
+  inputs (`Allocation/Dispatch.daml` L136-L185); cancelling and withdrawing
+  unlock them (`Allocation.daml` L391-L459). Settling an allocation
+  (`settleAllocationCore`, L193) creates the locked amount plus its net
+  credit: within a batch (`Allocation/Factory.daml` L366, then `UA`
+  L377-L400) every leg is allocated on both sides (`UA` L420-L465) and all
+  legs are for this instrument, so the credits cancel. Settling outside a
+  batch needs the admin among the actors; whatever it creates beyond its
+  inputs is a `mint` by the admin. Iterated settlement is allowed but, with
+  no mint account, it is a move too: B5 does not apply. The V1 allocation
+  API wraps the same code (`CircleStablecoinAllocationV1`, L124).
+
+Two things the code itself flags are harmless for the model, because both
+need the admin. A minter state created outside the intent flow can be
+duplicated by `applyConfigureMinter` (`State.daml` L818-L835). And the
+`TotalSupply` counter drifts from `supply` exactly by the admin's direct
+mints and root actions.
+
 # Findings to report
 
-F1, F2 and F3 are listed in `docs/upstream-bugs.md` as B4, B5 and B6.
+F1, F2 and F3 are listed in `docs/upstream-bugs.md` as B4, B5 and B6. The
+proof for Circle's stablecoin found nothing new to report.
 
 * *F1. Rounding inflates reassigned coupons* (Amulet).
   `RewardCoupon_AssignBeneficiaries` computes each share as

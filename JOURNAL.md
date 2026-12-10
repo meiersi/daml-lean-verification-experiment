@@ -1002,3 +1002,27 @@ Small nit: the 'Sidequest.' prefix in the verso proofs is confusing for readers.
 - **Done.** A5 marked agreed in the Verso document; F3 restated with the
   callers' convention and added to `docs/upstream-bugs.md` as B6 (low
   severity, hardening).
+
+### 2026-12-10: Circle's stablecoin refines the supply model (REVIEW POINT)
+
+- **Asked.** Add the informal supply refinement proof for Circle's stablecoin
+  (`circlefin/stablecoin-canton` at `6a5ed81`, in `repos/stablecoin-canton`).
+- **Done.** A new chapter in `docs/supply-refinement/`. Mint rights are minter
+  allowances of enabled minters. Minting is a `claim` by the minter; allowance
+  intents are `approve`/`withdraw` by the admin; burns are `burn` by an
+  enabled minter; transfers and allocations are moves (allocations with the
+  mint or burn account are refused, so B5 does not apply). The admin's root
+  actions, direct `Preapproval_Mint` and single settlements are its `mint`s.
+- **Decided, to confirm.** *A6: Circle's role holders act for the admin.*
+  Allowances change only through intents signed with the keys of the owner,
+  master minter and minter controllers, carried by any allowed relayer. A
+  minter controller can raise its minter's allowance without bound, so supply
+  control rests on these keys, as on EVM USDC.
+- **Checked.** A1 is not needed: inputs are fetched as
+  `CircleStablecoinHolding`. The vendored `splice-token-standard-utils-2.0.0`
+  batch code is identical to Splice 0.10.2's (`UA` L368-L466).
+- **No new findings.** The two hazards Circle documents (duplicate minter
+  states, the `TotalSupply` counter bypassed by direct mints) need the admin.
+- **Proposal.** Add `stablecoin-canton` to `scripts/refs.tsv` so the
+  citations resolve under `_refs/`; not done, as it changes the setup.
+- **Awaiting review:** A6 and the Circle chapter.
