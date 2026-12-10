@@ -21,15 +21,18 @@ instrument; its admin is a parameter.
 * `burn`: anybody burns part of the supply;
 * `withdraw`: the admin withdraws part of any party's approved mint (Amulet:
   expiring a coupon);
-* `decline`: a party declines part of its own approved mint.
+* `decline`: a party declines part of its own approved mint;
+* `assign`: a party passes part of its own approved mint to another party
+  (Amulet: `RewardCoupon_AssignBeneficiaries`).
 
 Amounts are non-negative, and no step takes more than there is, so `supply`
 and `mintable` stay non-negative. Only `mint` and `claim` raise `supply`:
-`mint` is the admin's, and `claim` never exceeds what the admin approved for
-the claiming party.
+`mint` is the admin's, and `claim` never exceeds what the admin approved,
+possibly for another party that assigned it on. Only `approve` raises the
+total of `mintable`.
 -/
 
-namespace Sidequest.Supply
+namespace Supply
 
 open Daml
 
@@ -80,6 +83,9 @@ inductive Step (admin : Party) : State → Party → State → Prop
   /-- Party `p` declines `a` of what it may mint. -/
   | decline (s : State) (p : Party) (a : Decimal) (ha : 0 ≤ a) (hle : a ≤ s.mintable p) :
       Step admin s p { s with mintable := credit s.mintable p (-a) }
+  /-- Party `p` assigns `a` of what it may mint to party `q`. -/
+  | assign (s : State) (p q : Party) (a : Decimal) (ha : 0 ≤ a) (hle : a ≤ s.mintable p) :
+      Step admin s p { s with mintable := credit (credit s.mintable p (-a)) q a }
 
 /-- The states reachable from `State.init` by steps of any parties.
 Model: the supply model of the sidequest -/
@@ -95,4 +101,4 @@ example : ∃ s, Reachable "dso" s ∧ s.supply = 3 ∧ s.mintable "alice" = 2 :
     (by simp [creditAll, credit, State.init]; grind))
   refine ⟨_, h2, ?_, ?_⟩ <;> simp [credit, creditAll, State.init] <;> grind
 
-end Sidequest.Supply
+end Supply

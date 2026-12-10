@@ -79,3 +79,54 @@ original, using the token's own test environment
 - **Suggested fix.** In `unlockTokenTransferOffer`, create no holding when
   the sender is a special account (`owner = None`).
 - **Test.** `test_fix_B3_mintOfferRejected`.
+
+## B4. Amulet: reassigning a reward coupon can inflate it by rounding
+
+Found by the supply sidequest (`docs/supply-refinement/`, finding F1). Unlike
+B1 to B3, it is outside `token-standard/`, and it is not reproduced in Daml
+yet.
+
+- **Where.** `daml/splice-amulet/daml/Splice/Amulet.daml` (relative to the
+  Splice root) L740-L772, `rewardCouponV2_assignBeneficiariesImpl`: each
+  beneficiary's coupon gets `c.amount * newBeneficiary.percentage`.
+- **What happens.** Daml rounds the product half to even at 10 decimals
+  (`_refs/canton/community/daml-lf/spec/daml-lf-2.rst`, `MUL_NUMERIC`). The
+  shares need not add up to the original: a coupon of `0.0000000003` split
+  50/50 becomes two coupons of `0.0000000002`. The provider, not the DSO,
+  raises what can be minted, by at most half a unit (`5e-11`) per share, so at
+  most `1e-9` per coupon with 20 beneficiaries.
+- **Expected** (maintainer, 2026-12-10): to be reported.
+- **Suggested fix.** Give the last beneficiary the remainder,
+  `c.amount - sum of the other shares`, so the shares add up exactly.
+
+## B5. Token-standard utils: an iterated mint allocation is an unbounded mint right
+
+Found by the supply sidequest (finding F2), by reading only; not tested.
+
+- **Where.** `splice-token-standard-utils/daml/Splice/TokenStandard/Utils/Internal/Allocations.daml`
+  L400-L414 (`validateNextIterationArgs`: extra legs need only a positive
+  amount) and L180-L195 (`netAllocationCreditAmounts`: a mint account's
+  sender legs count no debit); used by TestTokenV2's
+  `settleTokenAllocationV2`
+  (`examples/splice-test-token-v2/daml/Splice/Testing/Tokens/TestTokenV2/Allocation.daml`
+  L336-L392).
+- **What happens.** Once the admin accepts one allocation from the mint
+  account with `nextIterationFunding` set, its executors can settle it again
+  and again, each time adding extra mint legs of any amount.
+- **Expected** (maintainer, 2026-12-10): iterated settlement should be
+  forbidden for mint allocations.
+- **Suggested fix.** Reject `nextIterationFunding` on allocations whose
+  authorizer is the mint account (and likewise extra legs on them).
+
+## TODO: drop the closed-vetting assumption
+
+The supply proofs assume closed vetting (assumption A1 in
+`docs/supply-refinement/`): every contract implementing `Holding` is the
+registry's own. TestTokenV1 needs it: `consumeHoldingAmount`
+(`examples/splice-test-token-v1/daml/Splice/Testing/Tokens/TestTokenV1.daml`
+L259-L280) fetches inputs through the `Holding` interface and checks only
+owner, instrument and lock, so a party could pass a holding of its own
+template, signed by itself alone, and get real `Token`s for it. To drop the
+assumption, registries should fetch inputs as their own template (as
+TestTokenV2 does), or check the template id. Check Amulet's token-standard
+paths for the same pattern, then decide whether to report it.

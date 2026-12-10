@@ -3,51 +3,53 @@ import SpliceLean.Sidequest.SupplyModel
 
 open Verso.Genre Manual
 
-set_option pp.rawOnError true
-
 #doc (Manual) "Token registries refine the supply model" =>
-%%%
-authors := ["splice-lean agents"]
-%%%
 
 Informal proofs that three token registries refine the supply model: who can
 change an instrument's total supply, and by how much. The model is formal
-(`SpliceLean/Sidequest/SupplyModel.lean`); the proofs below are not. They are
-meant to show which proofs go through as they stand, and where the model or
-the code has to change first.
+(`SpliceLean/Sidequest/SupplyModel.lean`); the proofs below are not.
 
 The code is Splice 0.10.2, as checked out in `_refs/splice` (paths below are
 relative to it). `UA` abbreviates
 `token-standard/splice-token-standard-utils/daml/Splice/TokenStandard/Utils/Internal/Allocations.daml`.
 
-*Short answer.*
+*Short answer.* Under the assumptions below, all three registries refine the
+model: TestTokenV1 with `mint` and `burn` only, TestTokenV2 and Amulet with
+the whole model. The proofs found three things to report upstream (last
+section): rounding when coupons are reassigned, unbounded minting through
+iterated mint allocations, and transfers to the DSO that are logged as burns
+but stay spendable.
 
-* *TestTokenV1* refines the model with `mint` and `burn` only, once its
-  `Holding` interface is closed as in Stage 1. Upstream, a party can
-  counterfeit an input holding and so raise supply alone.
-* *TestTokenV2* refines the model for mint offers. Mint allocations need the
-  executors, not the receiver, to count as the claimant. An iterated mint
-  allocation grants an unbounded mint right, which the model cannot express.
-* *Amulet* refines the model for every reward that is claimed by its owner,
-  given one invariant about rounds. Four mechanisms do not fit yet: claims by
-  a validator for its users, reassigning coupons, the development fund
-  manager, and the DevNet faucet.
+# Assumptions
 
-All the gaps have the same shape: *the admin hands part of its control to
-someone else*. The last section proposes how the model could say so.
+* *A1. Closed vetting.* Only the registry's own packages, and the standard's,
+  are vetted, so every contract that implements `Holding` is one of the
+  registry's holdings. Without it, TestTokenV1 accepts counterfeit inputs
+  (see there). `docs/upstream-bugs.md` has a TODO to remove this assumption.
+* *A2. No iterated mint allocations* (TestTokenV2). They are unbounded mint
+  rights; finding F2 proposes to forbid them.
+* *A3. Not DevNet* (Amulet): `isDevNet` is false, so the faucet
+  (`AmuletRules_DevNet_Tap`, `AmuletRules.daml` L400) is closed.
+* *A4. Validator rights are for oneself* (Amulet): every `ValidatorRight` has
+  `user = validator`. Validator rewards stem from traffic purchases, which a
+  party makes for itself.
+* *A5. The development fund manager acts for the DSO* (Amulet). Proposed, not
+  yet agreed: the manager named in the DSO's `AmuletRules` configuration
+  counts as the admin when it allocates or withdraws development fund coupons.
+  The pool it allocates from is the DSO's.
 
 # The model
 
-The state is the total `supply` and, per party, what the admin has approved
-for that party to mint:
+The state is the total `supply` and, per party, what that party may mint:
 
-{docstring Sidequest.Supply.State}
+{docstring Supply.State}
 
-{docstring Sidequest.Supply.Step}
+{docstring Supply.Step}
 
-Only `mint` and `claim` raise the supply. `mint` is the admin's, and `claim`
-spends an approval that only the admin can give. So in every run, the supply
-is at most what the admin minted plus what it approved.
+Only `mint` and `claim` raise the supply. `mint` is the admin's. `claim`
+spends a mint right that only the admin can create (`approve`); others can
+only pass rights on (`assign`) or give them up (`decline`). So in every run,
+the supply is at most what the admin minted plus what it approved.
 
 # What refinement means here
 
@@ -69,15 +71,14 @@ directly (*root* actions), not only through the registry's choices.
 `α` always has the same shape:
 
 * `supply` is the total amount of all holdings of the instrument.
-* `mintable p` is the total of the *mint rights* that `p` can exercise: a
-  contract that some choice consumes to create holdings out of nothing.
+* `mintable p` is the total of the *mint rights* that `p` can exercise:
+  contracts that some choice consumes to create holdings out of nothing.
 
-The proof is then always the same case split. Every choice that creates or
-archives a holding or a mint right is one of: (a) a *move*, which keeps both
-totals; (b) a model step, taken by a party allowed to take it. The
-non-admin cases are the ones to check: they must be `claim`, `burn` or
-`decline`, and a `claim` must spend no more than a right that was already
-counted.
+The proof is always the same case split. Every choice that creates or
+archives a holding or a mint right is either a *move*, which keeps both
+totals, or a model step taken by a party allowed to take it. The cases to
+check are the non-admin ones: they must be `claim`, `burn`, `decline` or
+`assign`, and a `claim` must spend no more than a right already counted.
 
 # TestTokenV1
 
@@ -87,8 +88,8 @@ counted.
 `TokenAllocation` amounts (the last two are the sender's locked holdings).
 There are no mint rights: `mintable` is zero.
 
-*Claim.* With the `Holding` interface closed, every commit is zero steps,
-one `mint` by the admin, or one `burn`.
+*Claim.* Under A1, every commit is zero steps, one `mint` by the admin, or
+one `burn`.
 
 *Proof.*
 
@@ -102,18 +103,15 @@ one `mint` by the admin, or one `burn`.
   holding and create one of the same amount.
 
 The Lean mirror proves this for Stage 1 (`Stage1.total_supply` in
-`SpliceLean/Stage1/Supply.lean`, without allocations): it is this theorem with
-`mintable` fixed at zero.
+`SpliceLean/Stage1/Supply.lean`, without allocations), where the interface is
+closed by construction.
 
-*Gap: counterfeit inputs.* Upstream, `consumeHoldingAmount` fetches its
-inputs through the `Holding` interface (L262) and checks only owner,
-instrument and lock. A party can implement `Holding` in its own template,
-sign a "holding" of any amount alone, and pass it as an input. The fake is
-archived and real `Token`s are created with the admin's authority from
-`TokenRules`: supply rises with no step by the admin. Stage 1 closes the
-interface to rule this out. The code is a test token, but the pattern (trust
-an interface view, then create real holdings) is worth checking for in
-production registries.
+*Why A1.* `consumeHoldingAmount` fetches its inputs through the `Holding`
+interface (L262) and checks only owner, instrument and lock. Without A1, a
+party implements `Holding` in its own template, signs a "holding" of any
+amount alone, and passes it as an input. The fake is archived and real
+`Token`s are created with the admin's authority from `TokenRules`: supply
+rises with no step by the admin.
 
 # TestTokenV2
 
@@ -126,10 +124,10 @@ holdings, and their inputs stay locked `Token`s. The mint rights:
 * a `TokenTransferOffer` with `mintAmount > 0`: `mintAmount`, for the
   receiver;
 * a mint allocation (authorizer: the mint account) that the admin accepted:
-  the total of its legs, for its executors (see below).
+  the total of its legs, for its executors. The executors decide when it is
+  settled, so the right is theirs.
 
-*Claim.* Without iterated mint allocations, every commit is zero or more
-steps of the model.
+*Claim.* Under A2, every commit is zero or more steps of the model.
 
 *Proof.*
 
@@ -138,33 +136,22 @@ steps of the model.
 * `TokenRules_OfferMint` (`TestTokenV2.daml`, L115-L158) is controlled by the
   admin and creates an offer with `mintAmount` set: `approve`. So is a root
   create of any offer with `mintAmount > 0`, since the admin signs offers.
+  Accepting a mint allocation from the mint account is the admin's too:
+  `approve`, for the executors.
 * Accepting an offer (`TestTokenV2/Transfer.daml`, L189-L204) archives its
   locked inputs and creates the receiver's `Token`; supply rises by
   `max(amount − inputs, 0) ≤ mintAmount`. That is a `claim` of the increase
   and a `decline` of the rest, both by the receiver.
-* Rejecting or withdrawing a mint offer always aborts (upstream bug B3,
-  `docs/upstream-bugs.md`); the admin can still archive it directly:
-  `withdraw`.
+* Rejecting or withdrawing a mint offer always aborts (upstream bug B3); the
+  admin can still archive it directly: `withdraw`.
 * Transfers, allocations of real accounts, unlocking, and expired locks are
   moves.
 * Batch settlement (`SettlementFactory_SettleBatch`, `UA` L377-L400) checks
   that both sides of every leg are allocated (`UA` L420-L465). A leg from the
   mint account counts no debit (`UA` L180-L195), so supply rises by the mint
-  legs: a `claim` by the executor, who submits the batch, against the mint
-  allocation. Legs to the burn account are a `burn`.
-
-*Gap: who claims a mint allocation.* The executors, not the receiver, decide
-when a mint allocation is settled. The proof above therefore counts the right
-for the executors. That reads oddly ("the executor may mint"), but it is
-accurate: the admin accepted an allocation that lets the executors mint.
-
-*Gap: iterated mint allocations.* An allocation with
-`nextIterationFunding` may be settled again and again, and each settlement may
-add extra legs of any positive amount (`validateNextIterationArgs`, `UA`
-L400-L414; `settleTokenAllocationV2`, `TestTokenV2/Allocation.daml`
-L336-L392). For the mint account that is an unbounded right to mint, granted
-by the admin's acceptance. `mintable` is a number, so the model cannot
-express it. Found by reading; not tested.
+  legs: a `claim` by the executor that submits the batch. Without A2 the legs
+  are not bounded (finding F2). Legs to the burn account are a `burn`.
+  Cancelling a mint allocation (executors) is a `decline`.
 
 # Amulet
 
@@ -173,28 +160,28 @@ is the DSO party.
 
 *Abstraction.* `supply` sums `Amulet` and `LockedAmulet` (`initialAmount`).
 The mint rights are the inputs that `summarizeAndConsumeInputs`
-(`AmuletRules.daml` L1391) turns into new Amulet. Each counts for the party it
-is fetched for, the transfer's sender:
+(`AmuletRules.daml` L1391) turns into new Amulet. Each counts for the party
+that may claim it, which is its owner (for a `ValidatorRewardCoupon`, by A4):
 
 * round-based coupons for round `r` (`AppRewardCoupon`, `SvRewardCoupon`,
-  `ValidatorLivenessActivityRecord`, `ValidatorFaucetCoupon`), at the rate of
-  the `IssuingMiningRound` or `ClosedMiningRound` for `r`, *if one exists*,
-  and zero before;
+  `ValidatorRewardCoupon`, `ValidatorLivenessActivityRecord`,
+  `ValidatorFaucetCoupon`), at the rate of the `IssuingMiningRound` or
+  `ClosedMiningRound` for `r`, *if one exists*, and zero before;
 * `RewardCouponV2`, `UnclaimedActivityRecord` and `DevelopmentFundCoupon`, at
   their fixed amounts.
 
 The pools `UnclaimedReward` and `UnclaimedDevelopmentFundCoupon` are not mint
-rights: no choice in `splice-amulet` mints from them directly.
+rights: only the DSO (by A5, including the fund manager) turns them into
+coupons.
 
 *Invariant (rounds).* While an `OpenMiningRound` for `r` exists, there is no
 `IssuingMiningRound` or `ClosedMiningRound` for `r`. The `AmuletRules` round
 choices keep it: rounds advance from open to summarizing to issuing to
 closed, each step archiving the previous contract, and a new open round
-takes the number after the latest one (L565). A root create by the DSO can break it; the proof then needs
-the rate frozen at the first issuing round, or a step that is the DSO's.
+takes the number after the latest one (L565). A root create by the DSO can
+break it; the proof then needs the rate frozen at the first issuing round.
 
-*Claim.* Leaving out the four mechanisms listed as gaps below, every commit
-is zero or more steps of the model.
+*Claim.* Under A3 to A5, every commit is zero or more steps of the model.
 
 *Proof.*
 
@@ -202,25 +189,32 @@ is zero or more steps of the model.
   paths that reuse it (preapprovals, two-step transfers, the token-standard
   factories, governance locks) create exactly the inputs' amounts plus the
   coupons' values: fees are zero (L1609) and the change is the leftover
-  (L1629-L1637). Each coupon is fetched for the sender as owner
-  (`fetchAndArchive forOwner`), and round-based ones need the issuing round
-  for their round: each is a `claim` by the sender of a right already
-  counted.
+  (L1629-L1637). Each coupon is fetched for the sender as owner, or, for a
+  `ValidatorRewardCoupon`, through a `ValidatorRight` that by A4 is the
+  sender's own (L1447-L1455). Round-based coupons need the issuing round for
+  their round. So each is a `claim` by the sender of a right already counted.
 * *Creating round-based coupons changes nothing.* Validators, users (a
-  `ValidatorRewardCoupon` inside a burn) and featured apps create them while
-  their round is open, so by the invariant they count zero.
+  `ValidatorRewardCoupon` inside a burn) and the DSO (converting activity
+  markers, L950) create them while their round is open, so by the invariant
+  they count zero.
 * *Starting to issue a round is `approve`.* `AmuletRules_MiningRound_StartIssuing`
   (L587, controller DSO) creates the `IssuingMiningRound`: every coupon of the
   round becomes mintable at once. This is why `approve` takes a list.
 * *Closing a round changes nothing*: the `ClosedMiningRound` carries the same
   rates (L636). Archiving it (L658, DSO) strands the round's remaining
   coupons: `withdraw`.
-* *DSO-only steps.* Expiring coupons into `UnclaimedReward`
+* *Other DSO steps.* Expiring coupons into `UnclaimedReward`
   (`AmuletRules_ClaimExpiredRewards`, L667, and V2) is `withdraw`.
   `ProcessRewardsV2_ProcessBatch` (`Amulet/RewardAccountingV2.daml` L75)
-  creates `RewardCouponV2`s: `approve`. Converting activity markers into
-  `AppRewardCoupon`s (L950, DSO) stamps them with an open round: they count
-  zero, as above.
+  creates `RewardCouponV2`s: `approve`.
+* *The development fund* (A5). Allocating a coupon from the pool
+  (`AmuletRules_AllocateDevelopmentFundCoupon`, L845) is `approve`; the
+  manager withdrawing it (`DevelopmentFundCoupon_Withdraw`, `Amulet.daml`
+  L662) and the DSO expiring it (L680) are `withdraw`.
+* *Assignments.* `RewardCoupon_AssignBeneficiaries` (`Amulet.daml` L740,
+  controller the provider) splits the provider's `RewardCouponV2`s among
+  beneficiaries: one `assign` by the provider per beneficiary, exactly so with
+  exact arithmetic; with Daml's rounding, see finding F1.
 * *Burns.* Expiring dust (`Amulet_ExpireV2`, `Amulet.daml` L173;
   `LockedAmulet_ExpireAmuletV2`, L263) and `splitAndBurn'` (buying traffic,
   paying preapproval fees) archive Amulet without replacement: `burn`.
@@ -231,42 +225,31 @@ is zero or more steps of the model.
   Settling a single allocation outside a batch needs the DSO among the
   actors; whatever it creates beyond its inputs is a `mint` by the DSO.
 
-*Gaps.* Four mechanisms are outside the model:
+# Findings to report
 
-1. *Validators claim for their users.* A `ValidatorRewardCoupon` belongs to
-   a user, and any validator holding a `ValidatorRight` signed by that user
-   claims it (L1447-L1455). The claimant is not the owner of the right.
-2. *Coupons can be reassigned.* `RewardCoupon_AssignBeneficiaries`
-   (`Amulet.daml` L740) lets the provider split a `RewardCouponV2` among up to
-   20 beneficiaries: mintable moves between parties, at no step of the
-   admin's. With Decimal rounding each share is rounded separately, so the
-   total can grow by up to 10⁻⁹ per coupon. That is real, tiny, and hidden by
-   the mirror's exact rationals (D1).
-3. *The development fund manager.* The manager configured in `AmuletRules`,
-   not the DSO, turns the pool into `DevelopmentFundCoupon`s
-   (`AmuletRules_AllocateDevelopmentFundCoupon`, L845), and can withdraw a
-   beneficiary's coupon (`DevelopmentFundCoupon_Withdraw`, L662).
-4. *DevNet.* With `isDevNet` set, `AmuletRules_DevNet_Tap` (L400) lets any
-   receiver mint up to 10⁸ per transaction: unbounded rights for everybody.
+F1 and F2 are listed in `docs/upstream-bugs.md` as B4 and B5; F3 awaits the
+maintainer's decision.
 
-# Proposed changes to the model
-
-Each gap is a right the admin hands on. Four additions would cover all of
-them while keeping "only the admin creates mint rights":
-
-* *Assign* (gap 2, and the development fund): a party moves part of its own
-  `mintable` to other parties; total `mintable` stays the same.
-* *Delegate* (gaps 1 and 3, and mint allocations in TestTokenV2): a step for
-  `p` may be taken by a party that `p` has authorized. For a validator, the
-  user signed the authorization. For the fund manager, the DSO's
-  configuration names it. The cleanest form may be to count the
-  development-fund pool as the manager's `mintable`, and then use *assign*.
-* *Unbounded approvals* (DevNet, iterated mint allocations): `mintable p`
-  may be unbounded, and only the admin can grant that.
-* *Rounding* (gap 2): whether the model should be exact, or allow
-  rounding-sized increases by non-admin parties.
-
-The questions to decide before any of this is formalized: which of these
-belong in the model, and which should instead be reported as findings in the
-code (counterfeit inputs in TestTokenV1, iterated mint allocations in
-TestTokenV2, rounding in reassignment)?
+* *F1. Rounding inflates reassigned coupons* (Amulet).
+  `RewardCoupon_AssignBeneficiaries` computes each share as
+  `amount * percentage`, which Daml rounds half to even at 10 decimals
+  (`daml-lf-2.rst`, `MUL_NUMERIC`). A coupon of 3·10⁻¹⁰ split 50/50 becomes
+  two coupons of 2·10⁻¹⁰: 4·10⁻¹⁰ in total. So the provider, not the DSO,
+  raises what can be minted, by at most half a unit per share: at most 10⁻⁹
+  per coupon with 20 beneficiaries. Small, but not under the DSO's control.
+  Fix: give the last beneficiary the remainder.
+* *F2. Iterated mint allocations are unbounded mint rights* (TestTokenV2,
+  and the token-standard utils). An allocation with `nextIterationFunding`
+  may be settled again and again, and each settlement may add extra legs of
+  any positive amount (`validateNextIterationArgs`, `UA` L400-L414). For the
+  mint account, that lets the executors mint any amount, as often as they
+  like, once the admin has accepted a single allocation. Proposal: forbid
+  iterated settlement for the mint account. Found by reading; not tested.
+* *F3. Transfers to the DSO are logged as burns but stay spendable* (Amulet;
+  proposed, not yet agreed). An output to the DSO party is reported as a burn
+  in the transfer events (`AmuletRules.daml` L1721), but the transfer still
+  creates a live `Amulet` owned by the DSO (L1706-L1714), which the DSO can
+  spend later. Supply computed from the event log then differs from supply on
+  the ledger. For the model this is harmless (the DSO spending it is a DSO
+  step), but the two accounts should agree, or the convention should be
+  documented.

@@ -968,3 +968,26 @@ Report findings:
 - anything else?
 
 Small nit: the 'Sidequest.' prefix in the verso proofs is confusing for readers.
+## 2026-12-10 - Sidequest: assumptions, `assign`, findings (REVIEW POINT)
+
+- **Done.** As answered above:
+  - The model gains `assign`: a party passes part of its own mintable amount
+    to another. Its namespace is now `Supply` (was `Sidequest.Supply`).
+  - The proofs are restated under assumptions A1 (closed vetting), A2 (no
+    iterated mint allocations), A3 (not DevNet), A4 (validator rights only
+    for oneself). With them, the gaps close except the development fund.
+  - Findings: B4 (rounding in `RewardCoupon_AssignBeneficiaries`) and B5
+    (iterated mint allocations) in `docs/upstream-bugs.md`, with the TODO to
+    drop A1.
+- **Decided, to confirm.** *A5: the development fund manager acts for the
+  DSO.* The manager is named by the DSO's `AmuletRules` configuration, and
+  allocates only from the DSO's pool, so allocating is `approve` and
+  withdrawing is `withdraw`. Counting the pool as the manager's `mintable`
+  instead would not work: which party is manager follows the config
+  schedule, so the abstraction would change with time, between commits.
+- **Proposed finding F3.** An Amulet transfer to the DSO is logged as a burn
+  (`_refs/splice/daml/splice-amulet/daml/Splice/AmuletRules.daml` L1721), but
+  creates a live Amulet that the DSO can spend. Harmless for the model; the
+  event log and the ledger disagree on supply. Not added to
+  `docs/upstream-bugs.md` until confirmed.
+- **Awaiting review:** A5, F3, and the restated proofs.
