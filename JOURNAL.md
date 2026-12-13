@@ -1071,3 +1071,28 @@ Small nit: the 'Sidequest.' prefix in the verso proofs is confusing for readers.
   verified.
 - **README.** Linked from the Layout section, at the maintainer's request.
 - **Awaiting review:** the recommendation.
+
+### 2026-12-13: choice specs over templates; upgrades in the ledger model (REVIEW POINT)
+
+- **Asked (maintainer).** Specs over interface views are too coarse to reason
+  about internal state. Use the templates of the package that defines the
+  choice, keep the ledger state as untyped LF values in the reachability
+  definition, and prove that the newest form of a template faithfully
+  represents all values that can occur.
+- **Assessment.** It has merit and replaces the interface-view proposal. The
+  engine stores contracts as untyped values in normal form (no trailing
+  `None`s) and converts them on fetch
+  (`canton/community/daml-lf/interpreter/.../speedy/ValueTranslator.scala`
+  L186-L234), so an old contract and a new one with `None` in the new fields
+  are the same stored value. The untyped state is therefore the faithful
+  model, and the reachability definition no longer changes per release.
+- **Structure** (`docs/lf-embedding/background.md`, section 3): untyped state;
+  each version verified in its own types through generated `encode`/`decode`;
+  generated `upcast` lemmas give "every reachable contract decodes at the
+  newest version", so invariants and abstraction functions are written over
+  the newest templates; old versions connect through `upcast`. A new version
+  costs two compatibility obligations (metadata, conservative abstraction).
+- **Not examined:** choice arguments and results, variants, the version
+  chosen at interface exercises. Listed in the document. Nothing is
+  formalised yet.
+- **Awaiting review:** the revised sections 3 and 6 and README points 5 to 7.

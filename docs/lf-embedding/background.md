@@ -223,19 +223,78 @@ the things the upgrade PoC should measure.
 
 ### A version is released, and the next one upgrades it
 
-- At release, the generated Lean of that version is frozen under a versioned namespace, like the
-  DAR in `daml/dars/`, and the in-place copy continues as the next version.
-- The property is about a ledger with several vetted versions at once: contracts created by v1
-  are exercised by v2 code after conversion (new `Optional` fields become `None`, `ensure` and
-  metadata are recomputed). The refinement formulation fits: the abstract model (`SupplyModel`) is
-  the stable part, and each package version proves that its choices refine it, under an
-  abstraction function that also covers contracts of older versions. The upgrade checker
-  guarantees only data compatibility; choice bodies may change freely, so each version needs its
-  proof.
-- How long to keep a frozen version: as long as it is vetted, because its choices can still run.
-  For a version that is no longer vetted only its contracts remain, so its code and proofs can be
-  dropped, keeping the proved invariant of its contracts as the assumption the next version
-  starts from.
+At release, the generated Lean of that version is frozen under a versioned namespace, like the
+DAR in `daml/dars/`, and the in-place copy continues as the next version. From then on several
+versions of a package are vetted at once, and a contract created by one is read by another.
+
+**What the engine does** (`ValueTranslator.scala:186-234`). A contract is stored as an untyped
+value in normal form, without trailing `None` fields. Code of version `v` that fetches it converts
+the value to `v`'s type: missing trailing fields become `None` (upgrade); extra trailing fields
+must be `None` and are dropped, or the fetch fails (downgrade). Signatories, observers, key and
+`ensure` are recomputed with `v`'s code and compared with what was stored. So a `v1` contract and
+a `v2` contract whose new fields are `None` are the same stored value.
+
+**The design: untyped state, typed code, one bridge.**
+
+1. *The ledger state is untyped.* The active contracts map a contract id to a template name
+   (package name, not id), a value of one Lean type `Value` in normal form, and the stored
+   metadata. `Reachable` is defined over this state and a set of vetted package versions: a
+   commit picks a version `v`, decodes its inputs at `v`, runs `v`'s generated code, and encodes
+   what it creates. This definition is part of the shared ledger model and does not change when
+   a version is added; the set of versions grows.
+2. *Each version is verified in its own types.* The generator emits, per serializable type,
+   `encode` and `decode` to and from `Value`, with the round-trip lemma. Choice specs are effect
+   summaries over that version's templates (section 6). A generic lifting theorem in the ledger
+   model turns a summary into a statement about the untyped state. The class that carries
+   `encode`/`decode` is the one section 2 already needs for generic equality and ordering.
+3. *The newest version is the typed view of the state.* For each pair of consecutive versions
+   the generator emits `upcast : T_v → T_{v+1}` (new fields `None`) and proves
+   `encode (upcast t) = encode t`. This is the upgrade checker's guarantee, as a theorem. From
+   it, by induction over `Reachable`: **every contract in a reachable state decodes at the newest
+   version, to exactly one value.** Invariants and abstraction functions are therefore written
+   once, over the newest templates.
+4. *Old versions connect through `upcast`.* When version `v` reads a contract, the downgrade
+   check makes the contract's newest-version view equal to `upcast t` for the `t` it reads; what
+   `v` creates is viewed as `upcast` of it. So a summary of a `v` choice becomes a summary over
+   the newest templates by mapping `upcast` over its contracts.
+
+**What a new version `n+1` costs.**
+
+| Obligation | Who |
+|---|---|
+| Codecs, `upcast` and their lemmas for the changed types | generated, proofs included |
+| Metadata agrees: signatories, observers and key of `upcast t` at `n+1` equal those of `t` at `n` | automatic where the expressions are unchanged; otherwise a finding, since the engine rejects such contracts |
+| The abstraction is conservative: `abs_{n+1} (upcast t) = abs_n t`, likewise the invariant | an agent; a person if it fails |
+| Effect summaries and refinement for the choices of `n+1` | as for any change, mostly carried over from development |
+
+- Nothing is re-proved for old versions: their summaries are about frozen code, and when the
+  abstraction is conservative their refinement proofs carry over through `upcast`.
+- If the abstraction is *not* conservative (a new field changes what old contracts mean), the
+  old versions' refinement is re-proved from their summaries, without reading their code again.
+- An old version's generated code and summaries are kept while it is vetted and dropped
+  afterwards; its contracts remain covered by the typed view.
+- `ensure` is different: a contract created by `v` need not satisfy the `ensure` of `v+1`, and
+  then `v+1` cannot fetch it. That is not a safety problem (the fetch fails) but a contract can
+  get stuck; "every reachable contract satisfies the newest `ensure`" is an invariant worth
+  stating.
+
+**Why this structure.**
+
+- The untyped state is what Canton stores, so the model's definition has no privileged version
+  and no conversion logic of its own beyond `decode`.
+- All reasoning about a choice stays typed and within one package version.
+- Upgrade reasoning is concentrated in generated lemmas and two small compatibility obligations
+  per release, instead of being spread over the choice proofs.
+
+**Not yet examined.**
+
+- Choice arguments and results cross version boundaries too, and need the same treatment.
+- Variants and enums gain constructors at the end; `upcast` is an inclusion there, and an old
+  version fails to decode a new constructor. Expected to fit, not worked out.
+- Which version runs when a choice is exercised through an interface or by a top-level command
+  (the package preference), as opposed to a statically bound exercise in Daml code.
+- Proof effort for the induction in step 3 when templates nest upgraded types inside lists and
+  maps.
 
 ### The language changes (new LF version)
 
@@ -333,10 +392,13 @@ Written and repaired by agents; this is where the options differ most.
   (`applyCommit_weight`); `total_supply` took 100 to 130 lines, statement included.
 - A is cheaper for one property, C from the second property on. A registry has at least supply,
   ownership and escrow, so I expect C to win; D is C with the bookkeeping done by the framework.
-- **Phrase the effect over interface views, not template payloads.** A summary in terms of the
-  `Holding` views created and archived is the same statement for every registry. That makes it
-  the natural unit to share: a behavioural spec per token-standard interface choice, in Splice,
-  that each implementation proves. It also survives payload changes in an upgrade.
+- **State the summary over the templates of the package that defines the choice**, at that
+  package's version. Interface views are too coarse: they hide the internal state the proofs
+  need (Amulet's expiry and rates, the state of a transfer instruction, what a lock refers to).
+  A summary over the package's own templates is a statement about one frozen piece of code, so
+  it never has to be re-proved. What the registries share is the layer above: the abstract
+  machines, and the definition of what it means to refine one. Upgrades are handled once, in the
+  ledger model (section 3).
 - Each choice spec needs two more ingredients:
   - *Authority.* The controllers and the signatories of the consumed contracts, because consent
     properties are about who authorized the effect.
@@ -384,14 +446,13 @@ Proof checks the code against the spec; these check the spec.
 
 1. Properties as refinement of shared abstract machines, plus invariants as needed. Enabledness
    later, for the properties where getting stuck matters.
-2. Choices as effect summaries over interface views, with authority, proved once per choice;
-   properties follow from them without re-reading the code.
+2. Choices as effect summaries over the templates of their own package version, with authority,
+   proved once per choice; properties follow from them without re-reading the code.
 3. Functions: exact-value specs at the boundary above, unfolding below it.
 4. Specs in Lean first; annotations in Daml once the shapes have settled.
 
-What is not known is how stable effect summaries are under real code changes, and whether
-interface-level summaries are expressive enough for Amulet (fees, rewards, expiry). The PoC
-compares A, C and D on the same choices.
+What is not known is how stable effect summaries are under real code changes, and how large they
+get for Amulet's choices (fees, rewards, expiry). The PoC compares A, C and D on the same choices.
 
 ## 7. PoC work that removes the risk
 
@@ -410,8 +471,8 @@ In order of information per effort:
    supply model.
 4. **Change.** Replay a series of real Splice commits to one package: regenerate after each and
    measure the diff of the generated Lean and the proof repair, including one SDK bump. Then make
-   an upgrade of TestTokenV1 and state and prove the supply refinement for the two versions vetted
-   together.
+   an upgrade of TestTokenV1 that adds a field, build the untyped-state ledger model with the
+   typed view (section 3), and prove the supply refinement for the two versions vetted together.
 5. **Scale.** Lean elaboration time for the whole Amulet DAR.
 
 ## Not verified

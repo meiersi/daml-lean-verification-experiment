@@ -49,8 +49,9 @@ hand-written mirror by a generated one, and what to try first.
      [supply model](../../SpliceLean/Sidequest/SupplyModel.lean). People review them, registries
      share them.
    - *Choices* get one effect summary each: which contracts the transaction creates and consumes,
-     stated over interface views so that it is the same statement for every registry. Properties
-     follow from the summaries without re-reading the code.
+     stated over the templates of the package version that defines the choice. Interface views
+     are too coarse for this: they hide the internal state the proofs need. Properties follow
+     from the summaries without re-reading the code.
    - *Functions* get exact-value specs where they are recursive, shared or in the standard
      library, and are unfolded otherwise.
 
@@ -59,11 +60,19 @@ hand-written mirror by a generated one, and what to try first.
 6. **Let the proofs follow the code.** While a version is in development its DAR changes with
    every PR, so the generated Lean must not depend on the package id and is regenerated in place.
    A PR may leave proofs open, never statements; CI lists the open proofs; a release requires
-   none. A released version is frozen, and the next version proves that it refines the same
-   models, also for contracts the older version created.
+   none.
    ([background §3](background.md#3-changes-to-the-source-and-proofs-that-survive-them))
 
-7. **Check the translation by differential testing.** Run the same tests through the generated
+7. **Handle upgrades once, in the ledger model.** The ledger state holds contracts as untyped
+   values, as Canton stores them, and reachability is defined over that state and the set of
+   vetted versions. Each version's choices are verified in that version's own types. Generated
+   lemmas show that every reachable contract decodes at the newest version, so invariants and
+   abstraction functions are written once, over the newest templates. A new version then costs
+   two small compatibility proofs besides its own choices, and nothing is re-proved for old
+   versions.
+   ([background §3](background.md#a-version-is-released-and-the-next-one-upgrades-it))
+
+8. **Check the translation by differential testing.** Run the same tests through the generated
    Lean and through the real engine and compare the transactions. There is nothing to prove the
    translation against: the Daml-LF spec has not kept up with LF 2.x.
 
@@ -74,8 +83,9 @@ hand-written mirror by a generated one, and what to try first.
   of any type. Type classes arrive as records of thunks. How often real contract code runs into
   these is not measured.
 - **The shape of the specs.** Effect summaries are strong statements. How well they survive real
-  code changes, and whether summaries over interface views can express Amulet's fees, rewards and
-  expiry, is not known.
+  code changes, and how large they get for Amulet's choices, is not known.
+- **The upgrade model.** The untyped-state design is worked out on paper only; choice arguments,
+  variants and the choice of version at interface exercises are not yet examined.
 - **Cost of change.** How much proof repair an ordinary PR, an upgrade and an SDK bump cause.
 - **Tooling churn.** `vcgen` replaced `mvcgen` in Lean 4.35 and is still being renamed.
 - **Scale.** Lean's build time for a package of Amulet's size.
@@ -91,8 +101,8 @@ Each step removes one of the risks, in order of information per effort
    the engine.
 3. **Proofs and specs.** Re-prove this repository's Stage 1 properties on generated code, with
    the choice specs formulated in the competing ways.
-4. **Change.** Replay real Splice commits and one SDK bump, and measure the repair; then prove
-   the supply refinement across an upgrade.
+4. **Change.** Replay real Splice commits and one SDK bump, and measure the repair; then build
+   the untyped-state ledger model and prove the supply refinement across an upgrade.
 5. **Scale.** Build the whole Amulet DAR.
 
 ## Files
