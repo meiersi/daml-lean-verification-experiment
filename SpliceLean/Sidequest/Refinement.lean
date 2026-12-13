@@ -37,11 +37,13 @@ of parties (`supply_monotone`, `ownership_monotone`): a commit may have
 requesters whose authority the step does not need.
 
 Open:
-* TODO: other Daml code vetted next to the registry. It must not add ways
-  to act for a party that the model does not track, and the refinement must
-  stay valid when all parties vet it too: a non-interference property, of
-  several kinds (templates, interfaces). Not defined here yet; it is a
-  phase of its own in `docs/lf-embedding/plan.md`.
+* TODO: other Daml code vetted next to the registry. Agreed idea
+  (2026-12-13): prove against the registry alone, as above, and accept that
+  parties can delegate their own authority through contracts of other code.
+  With such code vetted, the parties of a step are those who authorize the
+  registry's outermost actions in the commit; by monotonicity the models
+  allow the step to them. The statement and its proof, once for all
+  registries, are a later phase of `docs/lf-embedding/plan.md`.
 * TODO: the supply model's steps have one actor; `Refinement.supply` lets
   any one of the acting parties be that actor.
 -/

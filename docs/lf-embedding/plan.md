@@ -11,8 +11,8 @@ ones teach.
   specs, proofs, gate) first meets one template of 25 lines. Problems of design show up there in
   hours. Problems of scale come later, one at a time.
 - **One new difficulty per phase.** Phase 0 is the setup. Phase 1 is the pipeline. Phase 2 is
-  more of the language. Phase 3 is other code on the same ledger. Phase 4 is several versions of
-  a package. Phase 5 is scale.
+  more of the language. Phase 3 is several versions of a package. Phase 4 is a real token next
+  to other code. Phase 5 is scale.
 - **Know the output before you automate it.** In each phase, first write by hand the Lean you
   want, prove something with it, and only then make the generator produce it.
 - **The generator covers what the current example needs, and nothing else.** When it meets an LF
@@ -55,11 +55,11 @@ browses that repository will imitate what is there. Take along only what the tab
 | `SpliceLean/Sidequest/Refinement.lean` | proposed 2026-12-13, awaiting review: what "refines" means, for both models | **Copy**, as a given statement that may still change. |
 | `SpliceLean/Daml/Prelude.lean` | the few types the models use (`Party`, `Decimal` as `Rat`) | **Copy** what the models import. |
 | `SpliceLean/Sidequest/DetailedOwnershipModel.lean` | a draft, not agreed, not aligned with the high-level model | Leave it. |
-| `lean/LedgerModel/Basis` and `lean/LedgerModel/Validation` in `dar-distribution-design` (commit `02f9ff8`) | a Lean formalisation of the detailed ledger model of the Canton documentation: values, nodes, actions, commits, ledgers; consistency, conformance, authorization and validity; and a second, inductive definition of validity proved equivalent. About 1,400 lines, Lean 4.36, no `sorry` | **Copy**; the maintainer owns it and has agreed to the copy. Use its types for transactions and stored values, and its validity as a check (step 1.6). Leave `PartyVetting/` and `AppInstances/` there; read `PartyVetting/` in phase 3. |
+| `lean/LedgerModel/Basis` and `lean/LedgerModel/Validation` in `dar-distribution-design` (commit `02f9ff8`) | a Lean formalisation of the detailed ledger model of the Canton documentation: values, nodes, actions, commits, ledgers; consistency, conformance, authorization and validity; and a second, inductive definition of validity proved equivalent. About 1,400 lines, Lean 4.36, no `sorry` | **Copy**; the maintainer owns it and has agreed to the copy. Use its types for transactions and stored values, and its validity as a check (step 1.6). Leave `PartyVetting/` and `AppInstances/` there; read `PartyVetting/` in phases 3 and 4. |
 | `DEVIATIONS.md` | complete for the hand-written mirror | Read as a **checklist**: the new ledger model has to take a position on each entry (amounts, time, contract ids, privacy, vetting, requesters). Do not copy the positions. |
 | `docs/supply-refinement/` | informal proofs, some chapters awaiting review | Read for phase 6: it shows what the abstraction functions of real registries look like. |
 | `SpliceLean/Ledger*.lean` | works; hand-written `Update` type, typed state, one requester, one command, closed package set | Read once for the authorization rules and for the idea of an effect (`Effect`, `Lawful`). **Do not port it.** |
-| `SpliceLean/Stage1`, `Stage2`, `daml/stage*`, and their properties `ownership`, `total_supply` and the escrow specs | mirrors of *stripped-down* Daml; Stage 1 proved, Stage 2 not | Do not imitate. Superseded as property statements by the models. Stage 1's proofs serve once, as a size comparison in step 5.1. |
+| `SpliceLean/Stage1`, `Stage2`, `daml/stage*`, and their properties `ownership`, `total_supply` and the escrow specs | mirrors of *stripped-down* Daml; Stage 1 proved, Stage 2 not | Do not imitate. Superseded as property statements by the models. Stage 1's proofs serve once, as a size comparison in step 4.1. |
 | `docs/EXPERIMENT.md`, the root `AGENTS.md`, `scripts/lint.py`, `tests/…/Pins.lean` | the rules and gates of the mirror experiment | Superseded by [AGENTS.template.md](AGENTS.template.md). "Mirror, don't redesign", source citations on every definition and the stages were about code written by hand. |
 | `JOURNAL.md`, `docs/stage*.md` | history | Not needed. |
 
@@ -75,8 +75,9 @@ report with the example, not something to adjust on the way. They use `Rat` for 
 |---|---|---|---|
 | `SimpleAsset` | `daml`, `sdk/docs/source/overview/explanations/ledger-model/daml/SimpleAsset.daml` | 1 template of 25 lines with 2 choices; the 120-line file also holds four test scripts | `create`, a consuming and a non-consuming choice, `assert`, party equality |
 | `SimpleDvP` | `SimpleDvP.daml`, same directory | 3 templates, 4 choices, 90 lines, plus scripts | nested `exercise`, `fetch`, contract ids in payloads, tuples, record equality through `Eq`, a second module |
-| `SimpleAsset` v2 | made in phase 4, following `cf-docs`, `docs-main/appdev/modules/m6-writing-first-upgrade.mdx` | one new `Optional` field, one new choice | upgrades |
+| `SimpleAsset` v2 | made in phase 3, following `cf-docs`, `docs-main/appdev/modules/m6-writing-first-upgrade.mdx` | one new `Optional` field, one new choice | upgrades |
 | `TestTokenV1` | Splice, `token-standard/examples/splice-test-token-v1`, as released | small | amounts, lists, interfaces, the token standard |
+| `TradingAppV2` | Splice, `token-standard/examples/splice-token-test-trading-app-v2` | small | other code that settles trades with a registry's tokens |
 | Amulet | Splice | large | the real target |
 
 The first two are the examples of the ledger-model documentation, which also explains their
@@ -119,7 +120,7 @@ End of phase (blocking): the repository as set up, and the outcome of the two sp
 
 Goal: one template goes through every stage, from DAR to a proved property that the gate checks.
 There is one package version, but the ledger state already holds untyped values, as Canton
-stores them, so that phase 4 adds versions without changing the foundations.
+stores them, so that phase 3 adds versions without changing the foundations.
 
 | Step | Do | Done when | Teaches |
 |---|---|---|---|
@@ -148,50 +149,57 @@ hand-written target, engine comparison, proofs, generator, gate.
 |---|---|---|
 | 2.1 Translate | Extend target and generator to `SimpleDvP`. | Nested exercises and recursion through the choice table; type classes and generic equality, through `fetchedAsset == expected`; references between modules; the first standard-library functions. |
 | 2.2 Compose specs | Prove the summary of `Settle` from the summary of `Transfer`, and of `AcceptAndSettle` from `Accept` and `Settle`. Do it in the competing formulations (direct, effect summary, and separation logic if the first two are painful; background, section 6). | Which formulation composes; this decides the spec shape for everything later. |
-| 2.3 Properties | Find out what becomes of the two refinements of `SimpleAsset` once the DvP package is vetted too. Expect the supply refinement to hold, and the ownership refinement to fail as stated: by accepting a proposal, one party moves the other's asset in a commit that it requests alone, and `SimpleAsset` knows of no delegation. Commit the run as a Lean `example`. | The first case of other code acting for an owner; the input to phase 3. |
+| 2.3 Properties | The refinements of `SimpleAsset` are about `SimpleAsset` alone, and stay as proved. With the DvP package on the ledger, record as a Lean `example` the run in which one party, by accepting a proposal, moves the other's asset in a commit that it requests alone: the owner lent its authority by signing the proposal. Do not go further; phase 4 treats other code. | The first case of other code acting for an owner. |
 | 2.4 Standard library | For each standard-library function the example uses: translate it, and prove the lemma that links it to Lean's function. | The cost per library function; whether dictionaries can be turned back into classes. |
 
 End of phase (blocking): the chosen spec formulation, and the list of LF features met so far
 with how each was translated.
 
-## Phase 3: other code on the same ledger
-
-Goal: the refinement proved for a registry alone stays valid when other Daml code is vetted next
-to it, by all parties. `Refinement.lean` fixes the starting point: the refinement is proved for a
-ledger on which only the registry's packages are vetted, a step is taken by the commit's
-requesters, and every way the registry lets one party act for another is a delegation the model
-tracks. What other code may add to that is a non-interference property, and stating it is the
-main work of this phase.
-
-Other code can always act for a party that signed one of its contracts: a choice on that contract
-runs with the signatory's authority and can exercise the registry's choices with it. `SimpleDvP`
-does exactly this (step 2.3). So "other code adds no delegations" cannot hold of arbitrary code;
-the statement has to say which code, or what a step's parties are once such code is present.
-
-| Step | Do | Done when |
-|---|---|---|
-| 3.1 Packages in the ledger model | `Reachable` takes the set of vetted packages; the registry's packages are a subset of it (`LedgerModel/PartyVetting` shows one way to model vetting). | The proofs of phases 1 and 2 are statements about the registry's packages alone, and still pass. |
-| 3.2 State non-interference | Propose the statement, with the options compared on `SimpleAsset` and `SimpleDvP` (blocking). At least these: **(a)** restrict the other code: it exercises none of the registry's template choices (*template non-interference*); check whether that is enough when the same choices are reachable through an interface. **(b)** change who takes a step: the parties that authorize the registry's outermost actions in the commit, which are the requesters when only the registry is vetted; the other code is then unrestricted, and a party that signs a foreign contract has lent its authority knowingly. **(c)** have the model track what a party delegated through foreign contracts. | A statement is agreed. |
-| 3.3 Prove it once | Prove the lifting theorem for any registry: its refinement over its own packages implies the agreed statement over any larger vetted set. The authorization rule of the ledger model (step 1.6) is the likely main lemma. | The theorem is proved without `sorry`; `SimpleAsset` with `SimpleDvP` is an instance. |
-| 3.4 Interfaces | State *interface non-interference*, for the first example that has interfaces (`TestTokenV1`, step 5.1). Two directions. Inwards: other packages can implement the registry's interfaces; the contracts that count for an instrument must be identifiable, for example because the `admin` party signs them and makes no commit on any other package. Check that assumption against the token standard, which may not require the admin as a signatory. Outwards: where registry code exercises an interface choice, it runs whatever code implements it. | The statement is proposed (blocking); its proof is part of step 5.1. |
-
-End of phase (blocking): the agreed non-interference statements and the lifting theorem.
-
-## Phase 4: upgrades, on `SimpleAsset` v2
+## Phase 3: upgrades, on `SimpleAsset` v2
 
 Goal: several versions of a package on one ledger. The state is already untyped; what is new is
 that a contract is read by code of another version. Read background, section 3, first.
 
 | Step | Do | Done when |
 |---|---|---|
-| 4.1 Make the upgrade | Release `SimpleAsset` as v1. Make v2: a new `Optional` field and a new choice that sets it. Check it with the upgrade checker; run a script in which v1 and v2 code use each other's contracts. | You have seen an upgrade, a downgrade, and a downgrade that fails. |
-| 4.2 Freeze | Write the `freeze` script and freeze v1 (background, section 3, "File layout"). | v1 and the working copy build side by side. |
-| 4.3 Several versions | The vetted set of step 3.1 holds several versions of a package, and a commit picks the version it runs. Re-prove step 1.6: `LedgerModel`'s well-formedness asks nodes on a contract to agree on its template id and argument, which upgrades break as stated; propose the adjusted definition (blocking). | The proofs of phases 1 to 3 pass again, and reachable ledgers are valid under the adjusted definition. |
-| 4.4 The typed view | Generate `upcast` and its lemmas. Prove that every reachable contract decodes at v2. | The theorem is proved for the two versions. |
-| 4.5 Properties across versions | Prove the two compatibility obligations, and from them the refinements of phase 1 for a ledger on which v1 and v2 are both vetted. | The same refinement statements as in phase 1 hold, now over v2's templates. |
+| 3.1 Make the upgrade | Release `SimpleAsset` as v1. Make v2: a new `Optional` field and a new choice that sets it. Check it with the upgrade checker; run a script in which v1 and v2 code use each other's contracts. | You have seen an upgrade, a downgrade, and a downgrade that fails. |
+| 3.2 Freeze | Write the `freeze` script and freeze v1 (background, section 3, "File layout"). | v1 and the working copy build side by side. |
+| 3.3 Several versions | `Reachable` takes the set of vetted versions, and a commit picks the version it runs (`LedgerModel/PartyVetting` shows one way to model vetting). Re-prove step 1.6: `LedgerModel`'s well-formedness asks nodes on a contract to agree on its template id and argument, which upgrades break as stated; propose the adjusted definition (blocking). | The proofs of phases 1 and 2 pass again, and reachable ledgers are valid under the adjusted definition. |
+| 3.4 The typed view | Generate `upcast` and its lemmas. Prove that every reachable contract decodes at v2. | The theorem is proved for the two versions. |
+| 3.5 Properties across versions | Prove the two compatibility obligations, and from them the refinements of phase 1 for a ledger on which v1 and v2 are both vetted. | The same refinement statements as in phase 1 hold, now over v2's templates. |
 
 End of phase (blocking): the ledger model with several versions, and the cost of the new version
 in proof lines, split into generated and hand-written.
+
+## Phase 4: the token standard, and other code on the same ledger
+
+Goal: the first real registry, `TestTokenV1`, refines both models; and its refinement stays valid
+when other Daml code is vetted next to it by all parties. The other code to test the formulations
+on is the trading app of the token standard's examples (`TradingAppV2`, in Splice under
+`token-standard/examples/splice-token-test-trading-app-v2`; check first which test token its
+allocations work with, and use `TestTokenV2` if it has to be that one).
+
+**The proof idea (agreed 2026-12-13).** Prove the refinement against the registry alone, on a
+ledger where only its packages are vetted. Then accept that parties can delegate their own
+authority: a choice on a contract of other code runs with the authority of that contract's
+signatories and can exercise the registry's choices with it. So once other code is vetted, the
+parties of a step are those who authorize the registry's outermost actions in the commit; when
+only the registry is vetted, these are the commit's requesters. Other code is not restricted. A
+party that signs a foreign contract has lent its authority to it, and the models, which allow a
+step to any group that includes the parties it needs, say the same.
+
+| Step | Do | Done when | Teaches |
+|---|---|---|---|
+| 4.1 `TestTokenV1` | Generate it from Splice's DAR and prove the two refinements, over its own packages. | Both refinements are proved without `sorry`. | Amounts, lists, `Numeric` and interfaces; proof size, with Stage 1 of the experiment as a rough comparison. |
+| 4.2 Packages in the ledger model | `Reachable` takes the set of vetted packages; the registry's packages are a subset of it. Generate the trading app. | The proofs of 4.1 are statements about the registry's packages alone, and still pass; a trading-app settlement runs in the Lean model. | What a ledger with foreign code needs. |
+| 4.3 State non-interference | Propose the statement (blocking): the ledger with any vetted set, seen as a system whose steps are the registry's outermost actions with their authorizers, refines the models. | The statement is agreed. | Whether the agreed idea can be stated simply. |
+| 4.4 Prove it once | Prove the lifting theorem for any registry: its refinement over its own packages implies the statement of 4.3. The authorization rule of the ledger model (step 1.6) is the likely main lemma. | The theorem is proved without `sorry`; the test token next to the trading app is an instance. | The cost of other code per registry: ideally none. |
+| 4.5 Interfaces | State and prove *interface non-interference*. Inwards: other packages can implement the registry's interfaces, so the contracts that count for an instrument must be identifiable. The token standard was designed for this without requiring it explicitly: the `admin` party identifies the packages whose templates count, under the assumption that the admin makes no commit on other packages. State that assumption. Outwards: where registry code exercises an interface choice, it runs whatever code implements it; list those places. | The statement is agreed (blocking) and proved for the test token. | What a registry has to assume of its admin, and of the interfaces it calls. |
+
+`SimpleDvP` is a first, small case of other code (step 2.3); it is recorded there and not
+pursued before this phase.
+
+End of phase (blocking): the agreed non-interference statements and the lifting theorem.
 
 ## Phase 5: scale
 
@@ -200,15 +208,14 @@ measures one thing.
 
 | Step | Do | Measures |
 |---|---|---|
-| 5.1 `TestTokenV1` | Generate it from Splice's DAR and prove the two refinements, and interface non-interference as stated in step 3.4. | Amounts, lists, `Numeric` and interfaces; proof size, with Stage 1 of the experiment as a rough comparison. |
-| 5.2 Coverage | Run the generator, without proofs, on the Amulet DAR and everything it depends on. | The share of definitions Lean accepts, and why the rest fail (positivity, universes, generic builtins). Decides whether LF remains the level to generate from (background, section 2). |
-| 5.3 Build | Build all generated Lean of 5.2. | Build time and memory. |
-| 5.4 History | Replay a series of real Splice commits to one package, and one SDK bump. | The size of the generated diff and of the repair per commit. |
-| 5.5 Differential tests | Automate the comparison of step 1.4 for whole test suites. | How much of the translation the existing tests cover. |
-| 5.6 A real upgrade | Take two released versions of a Splice package from `daml/dars/` and run phase 4 on them, without the properties. | Whether the generated upgrade lemmas go through for real type changes. |
+| 5.1 Coverage | Run the generator, without proofs, on the Amulet DAR and everything it depends on. | The share of definitions Lean accepts, and why the rest fail (positivity, universes, generic builtins). Decides whether LF remains the level to generate from (background, section 2). |
+| 5.2 Build | Build all generated Lean of 5.1. | Build time and memory. |
+| 5.3 History | Replay a series of real Splice commits to one package, and one SDK bump. | The size of the generated diff and of the repair per commit. |
+| 5.4 Differential tests | Automate the comparison of step 1.4 for whole test suites. | How much of the translation the existing tests cover. |
+| 5.5 A real upgrade | Take two released versions of a Splice package from `daml/dars/` and run phase 3 on them, without the properties. | Whether the generated upgrade lemmas go through for real type changes. |
 
-Before 5.1, replay MainNet history through the supply model's abstraction function, to test the
-model before proving against it (background, section 6).
+Before the Amulet proofs of phase 6, replay MainNet history through the supply model's
+abstraction function, to test the model before proving against it (background, section 6).
 
 ## Phase 6: Amulet
 
@@ -236,6 +243,6 @@ journal of the new repository.
 | 0 | The rules and the layout; whether damlc can be built and the engine observed in the sandbox. |
 | 1 | Is the pipeline workable at all; the shape of generated code; whether the Lean ledger model agrees with the engine and with the declarative ledger model; whether the models and the definition of refinement fit real code. |
 | 2 | The spec formulation; how type classes are translated. |
-| 3 | What a registry's refinement means when other code is vetted; who takes a step. |
-| 4 | The ledger model with versions; the layout of versions. |
+| 3 | The ledger model with versions; the layout of versions. |
+| 4 | Whether the models fit a token-standard registry; what its refinement means when other code is vetted. |
 | 5 | Whether to generate from LF or from GHC Core; whether the approach scales to Amulet. |

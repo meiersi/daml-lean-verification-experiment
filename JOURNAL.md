@@ -1570,3 +1570,22 @@ Small nit: the 'Sidequest.' prefix in the verso proofs is confusing for readers.
   restrict the other code; take as a step's parties those who authorize the
   registry's outermost actions; or track foreign delegations in the model.
 - **Awaiting review:** the revised `Refinement.lean` and phase 3.
+
+### 2026-12-13: other code: idea agreed, phase moved behind `TestTokenV1`; ownership model agreed
+
+- **Decided (maintainer).** The key proof idea for other code: prove
+  against the registry alone, then accept that parties can delegate their
+  own authority. Of the three options of the previous entry, the second: a
+  step's parties are those who authorize the registry's outermost actions.
+  The token standard does not require the admin's signature explicitly but
+  was designed with interface non-interference in mind. Other code is
+  tackled later, after `TestTokenV1`, with `TradingAppV2` to test the
+  formulations. The ownership model is good: no longer a proposal.
+- **Done.** `OwnershipModel.lean`: "PROPOSAL, awaiting review" removed from
+  its title. `Refinement.lean`: the agreed idea in the TODO on other code.
+  `plan.md`: upgrades are phase 3 again; phase 4 is `TestTokenV1` (moved
+  out of the scale phase) followed by other code on the trading app, with
+  the agreed idea in place of the options; scale is phase 5, Amulet phase
+  6; step 2.3 only records the `SimpleDvP` run. `README.md` and
+  `background.md` follow.
+- **Awaiting review:** phase 4 of the plan.

@@ -1,7 +1,7 @@
 import SpliceLean.Daml.Prelude
 
 /-!
-# Sidequest: an abstract model of ownership (PROPOSAL, awaiting review)
+# Sidequest: an abstract model of ownership
 
 The model that token registries should refine for the **ownership lens**
 (JOURNAL.md, sidequest entry from 2026-11-10: "owner controls outflows").
