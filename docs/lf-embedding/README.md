@@ -1,0 +1,104 @@
+# Embedding Daml-LF in Lean: a recommendation
+
+**Status: an initial foray (2026-12-13).** It rests on reading the Daml-LF spec, the compiler and
+the Lean sources, on prior art, and on one small Lean check. Nothing here has been tried on real
+Daml packages. It will profit from review and refinement, in particular by people who know damlc,
+the Daml-LF engine, or Lean's verification tooling. The open risks are named below.
+
+## Goal
+
+Lean proofs of a Daml package's key correctness properties are maintained side by side with the
+Daml code. Property definitions are shared: Splice defines what it means for a token-standard
+registry to be correct and proves it for its own registries, and other registries import those
+definitions and prove them too. The proofs hold for the Daml-LF that ships, and across upgrades.
+
+So far this repository mirrors Daml in Lean by hand. This document recommends how to replace the
+hand-written mirror by a generated one, and what to try first.
+[background.md](background.md) has the options considered and the reasons, section by section.
+
+## Recommendation
+
+1. **Generate Lean from the DAR.** One Lean definition per Daml-LF definition, as ordinary Lean
+   functions (a shallow embedding). Generated files are never edited; proofs import them. Read the
+   LF in the DAR, not a higher level inside the compiler: it is what ships, it needs no source,
+   and it is the only level where templates and choices exist as such. Put the generator in
+   damlc, which can already reconstruct type classes from LF.
+   ([background §2](background.md#2-shallow-deep-or-both-and-what-lf-makes-hard))
+
+2. **Model failure with a monad, in pure code too.** Every translated function returns a result,
+   a failure, or diverges (`ExceptT Err Option`), as Aeneas does for Rust. Lean-style junk values
+   (`x / 0 = 0`) are unsound here: registries guard their invariants with failing pure code, and
+   nearly all Daml arithmetic can overflow. The monad costs little: a safety property only speaks
+   about transactions that succeed, so failing paths are discharged automatically.
+   ([background §1](background.md#1-pure-fragment-exception-monad-or-junk-values))
+
+3. **Make `Update` a standard monad transformer stack and use Lean's `vcgen`.** Then Lean's
+   verification-condition generator and its support for general recursion work without custom
+   instances ([`poc/VcgenPoc.lean`](poc/VcgenPoc.lean) checks this on a toy ledger). `vcgen` is
+   still experimental and changing, so keep our specs behind a thin layer of our own.
+   ([background §4](background.md#4-vcgen))
+
+4. **Build the standard library in two parts.** Write the 68 stable LF builtins by hand in Lean,
+   as the trusted base, each with a lemma into Lean's own `List`, `Option`, `Int` and `Rat`.
+   Translate Daml's standard library like any other package and prove its link to Lean's
+   functions, so that it needs no trust.
+   ([background §5](background.md#5-standard-library))
+
+5. **Formulate specs in three layers.**
+   - *Properties* are refinements of small abstract machines, such as the
+     [supply model](../../SpliceLean/Sidequest/SupplyModel.lean). People review them, registries
+     share them.
+   - *Choices* get one effect summary each: which contracts the transaction creates and consumes,
+     stated over interface views so that it is the same statement for every registry. Properties
+     follow from the summaries without re-reading the code.
+   - *Functions* get exact-value specs where they are recursive, shared or in the standard
+     library, and are unfolded otherwise.
+
+   ([background §6](background.md#6-formulating-the-specs))
+
+6. **Let the proofs follow the code.** While a version is in development its DAR changes with
+   every PR, so the generated Lean must not depend on the package id and is regenerated in place.
+   A PR may leave proofs open, never statements; CI lists the open proofs; a release requires
+   none. A released version is frozen, and the next version proves that it refines the same
+   models, also for contracts the older version created.
+   ([background §3](background.md#3-changes-to-the-source-and-proofs-that-survive-them))
+
+7. **Check the translation by differential testing.** Run the same tests through the generated
+   Lean and through the real engine and compare the transactions. There is nothing to prove the
+   translation against: the Daml-LF spec has not kept up with LF 2.x.
+
+## Open risks
+
+- **The type translation.** Daml-LF allows things Lean does not: data types without a positivity
+  check, impredicative polymorphism, and builtins such as generic equality that inspect a value
+  of any type. Type classes arrive as records of thunks. How often real contract code runs into
+  these is not measured.
+- **The shape of the specs.** Effect summaries are strong statements. How well they survive real
+  code changes, and whether summaries over interface views can express Amulet's fees, rewards and
+  expiry, is not known.
+- **Cost of change.** How much proof repair an ordinary PR, an upgrade and an SDK bump cause.
+- **Tooling churn.** `vcgen` replaced `mvcgen` in Lean 4.35 and is still being renamed.
+- **Scale.** Lean's build time for a package of Amulet's size.
+
+## First steps
+
+Each step removes one of the risks, in order of information per effort
+([background §7](background.md#7-poc-work-that-removes-the-risk)):
+
+1. **Coverage.** Generate Lean for the Amulet DAR and its dependencies; count what Lean rejects
+   and why.
+2. **Fidelity.** Run TestTokenV1's Daml Script tests through the generated Lean and compare with
+   the engine.
+3. **Proofs and specs.** Re-prove this repository's Stage 1 properties on generated code, with
+   the choice specs formulated in the competing ways.
+4. **Change.** Replay real Splice commits and one SDK bump, and measure the repair; then prove
+   the supply refinement across an upgrade.
+5. **Scale.** Build the whole Amulet DAR.
+
+## Files
+
+- [background.md](background.md): options, facts and sources for each point above, and what was
+  not verified.
+- [poc/VcgenPoc.lean](poc/VcgenPoc.lean): the failure monad, a recursive function without a
+  termination proof, and a supply-style property proved with `vcgen`. Run `lean VcgenPoc.lean`
+  in `poc/` (Lean 4.35.0).

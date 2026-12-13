@@ -1,0 +1,428 @@
+# Embedding Daml-LF in Lean: background and options
+
+Background to [README.md](README.md), which holds the recommendation. This file gives the options
+considered for each question, the facts they rest on, and what was not verified. Like the
+recommendation, it is an initial foray (2026-12-13) and will profit from review and refinement.
+
+Sources: the Daml-LF spec and engine (`canton`, `community/daml-lf`), damlc (`daml`,
+`sdk/compiler`), the Lean 4.35 sources and the 4.36/4.37-rc release notes, and prior art (Aeneas,
+Cedar, PlutusCoreBlaster, Verity, ConCert). A small Lean check is in
+[`poc/VcgenPoc.lean`](poc/VcgenPoc.lean) (`lean VcgenPoc.lean` on Lean 4.35.0: no errors, no
+`sorry`).
+
+## 1. Pure fragment: exception monad or junk values
+
+**What can fail in pure LF.**
+
+- Arithmetic: `Int64` and `Numeric` overflow, division by zero, out-of-range date and time
+  conversions. These throw `ArithmeticError`, which is *catchable*.
+- Daml `error` and incomplete pattern matches: damlc compiles them to `throw GeneralError`, also
+  catchable (`daml-prim-src/GHC/Err.daml:21`).
+- `abort`/`fail` (the LF `ERROR` builtin) and `failWithStatus`: uncatchable.
+- Generic comparison of functions or of incomparable contract ids; value nesting over 100.
+- Divergence: LF has general recursion and no termination check.
+
+Evaluation is call-by-value, left to right, with strict `let`, so the first failure in that order
+wins. There is no pure catch; `try`/`catch` is an `Update`, catches only thrown exceptions, and is
+deprecated in the stdlib but still in every stable LF 2.x. Amulet, the token standard, the DA
+registry and Circle's stablecoin contain no `try`/`catch` outside tests (grep).
+
+**Options.**
+
+| | A. Failure monad everywhere | B. Total functions with junk values | C. Junk values plus generated definedness predicates |
+|---|---|---|---|
+| Faithful | yes, including error order | no | yes, if the predicates are right |
+| General recursion | `partial_fixpoint`, no termination proof | a termination proof per function at generation time | same as B |
+| Generator | mechanical | needs `Inhabited` for every type; LF has empty types | two translations to trust |
+| Lean stdlib lemmas | via spec lemmas | direct | direct |
+| Precedent for generated code | Aeneas, hax | none found | none found |
+
+**Why not junk values (B).** Two reasons, each sufficient.
+
+- *Guards.* Registries protect invariants with pure failing code, e.g. `if amount <= 0 then error …`.
+  With junk values execution continues past the guard, so the model reaches states Daml cannot, and
+  the supply theorem is false in the model although true of the code.
+- *Arithmetic.* Nearly all arithmetic can overflow, so almost no pure Daml function is total. B
+  either models `Int64` as `Int` and `Numeric` as `Rat` (the experiment's D1) or returns junk on
+  overflow. The supply refinement already found a rounding finding (F1), so exact `Numeric`
+  matters.
+
+**Why the monad is cheaper than it looks (A).** A safety property says "if the transaction
+succeeds, then …". As a triple that is partial correctness: the exception postcondition is `⊤`.
+Then every failing path is discharged by `vcgen` without a proof obligation, and the success path
+yields exact facts (`r = a + b`, in range). Overflow never has to be ruled out. Non-vacuity ("the
+transfer can succeed") stays with executable tests, as in the experiment today.
+
+**The monad.** `LF α := ExceptT Err Option α`, where `none` is divergence and
+`Err = throw v | fatal msg`, so `try`/`catch` can be modelled exactly. Plain `Except` does not work:
+`partial_fixpoint` needs a bottom element. Checked in the PoC: a recursive function without a
+termination proof is accepted, with no extra axioms. Aeneas uses the same three outcomes (`ok`,
+`fail`, `div`), with one spec per function so that callers never unfold callees.
+
+**Cost.** Higher-order code becomes monadic (`map f` is `mapM f`), and Lean's `List` lemmas apply
+only through spec lemmas (section 5). A later optimisation: the generator infers which definitions
+cannot fail (constructors, projections, `Party`/`Text` equality) and emits them as plain functions.
+
+## 2. Shallow, deep, or both; and what LF makes hard
+
+| | Shallow (generated Lean functions) | Deep (AST + interpreter in Lean) |
+|---|---|---|
+| Proof ergonomics | Lean types, `simp`, `grind`, `vcgen` | proofs go through an interpreter over an untyped value universe |
+| Trusted | the generator | one interpreter |
+| Coverage of LF | limited by Lean's type theory | everything |
+| Upgrades, "the DAR as shipped" | regenerate per package id | the DAR is data; a package set is a map |
+| Precedent | Aeneas | PlutusCoreBlaster, EVMYulLean |
+
+ConCert (Coq) and Verity (Lean) do both and connect them by proof or by differential validation.
+Recommended staging: shallow first, generated from an AST that Lean can read; the deep semantics
+later, as the reference that the shallow definitions are tested (then proved) against.
+
+**LF features that a shallow embedding must solve.** These are the real technical risk.
+
+- **No positivity check.** LF accepts `data T = MkT (T -> Int)`; Lean rejects it. Expected to be
+  rare in contract code; needs measuring.
+- **Impredicative System F.** `forall` types can instantiate type variables. In Lean that raises
+  universe levels; it bites for type-class dictionaries stored in data.
+- **Type classes are structs of thunks.** damlc compiles a dictionary to a structural record whose
+  fields are `Unit -> method`. Translate faithfully (dictionary passing, ugly but mechanical), or
+  re-sugar the standard classes (`Eq`, `Ord`, `Show`, `Functor`, `Additive`) to Lean classes so
+  Lean's lemmas apply (nicer, more to trust).
+- **Generic builtins.** `EQUAL` and `LESS` have type `∀a. a → a → Bool` and inspect the value;
+  damlc uses them for the primitive `Eq`/`Ord` instances and for literal patterns. Lean has no such
+  function, so every type variable needs a class constraint (`LFValue α`) in generated code. The
+  same holds for `GenMap` keys, `to_any`/`from_any` and `type_rep`.
+- **Type-level naturals** (`Numeric n`) are runtime-relevant type arguments.
+- **Interfaces** are dynamic dispatch over all implementing templates: a closed-world assumption
+  (the experiment's D8, assumption A1 of the supply refinement) or an explicit open-world model.
+- **Resource limits** (optional gas budget, transaction limits) only add failures, so ignoring
+  them is an over-approximation.
+
+### Which level to generate from
+
+damlc's pipeline, with the levels a generator could read:
+
+```
+Daml source
+  → preprocessor, GHC parser          (templates are desugared to classes and instances here;
+                                        `damlc desugar` prints this level)
+  → GHC renamer and type checker      L2: typed surface syntax
+  → GHC desugarer, simplifier off     L3: GHC Core
+  → convertModule (4,300 lines)       L4: raw LF
+  → LF simplifier, serializability    L5: the LF in the DAR
+```
+
+| | L2. Typed surface syntax | L3. GHC Core | L5. LF in the DAR |
+|---|---|---|---|
+| Reads like the source | yes: `do`, `where`, guards, `with` | no: nested `case`, explicit types | no, like Core |
+| Language size | very large (all of `HsExpr`, patterns, rebindable syntax) | 9 expression forms, plus coercions | about 30 expression forms |
+| Type classes | classes | dictionaries, still marked as classes | structs of thunks, with naming conventions and metadata |
+| Templates, choices, interfaces | a mesh of class instances | the same mesh | first-class |
+| Builtins | names of `primitive` stubs | the same | resolved |
+| What is proved about | a second reading of the source | a second backend beside `convertModule` | the shipped artefact |
+| Works without source (third-party DARs, released versions) | no | no | yes |
+| Stable under SDK changes | most | medium | least: simplifier and encoding changes show up |
+
+Observations:
+
+- **L5 is the only level where templates and choices exist as such.** Above it they are instances
+  of `HasCreate`, `HasExercise` and so on, which `convertModule` reassembles. A generator at L2 or
+  L3 has to repeat that reassembly and the mapping of primitives, which is where Daml's meaning
+  is defined.
+- **L3 buys little over L5.** Both are desugared: no `do`, no `where`, pattern matches compiled.
+  What L3 keeps is that dictionaries are recognisably classes and are not yet thunked.
+- **Most of that is recoverable from L5.** damlc already reconstructs classes and instances from a
+  DALF for data-dependencies (`DataDependencies.hs`, 1,800 lines; `MetadataEncoding.hs` stores what
+  the LF itself does not carry). The same reconstruction gives Lean classes, and the generator can
+  check each one's shape and fall back to plain dictionaries.
+- **L2 is the only level that reads like the source**, and the only one that would make generated
+  Lean reviewable against the Daml by eye. It is also the largest and furthest from what runs.
+- **L4** is L5 before simplification and has no advantage of its own.
+
+So L5 is the recommended input, for three reasons: the theorems are about the shipped DAR,
+it works for packages we have no source for, and templates are first-class. Two things carry over
+from the higher levels as *annotations*, which cannot change the meaning: source locations (LF
+keeps them per definition and on expressions), and class reconstruction.
+
+L3 becomes the better choice if the coverage PoC (section 7) shows that class reconstruction from
+LF is lossy for real code. Decide after that PoC; the monad, the `Update` stack and the builtin
+library are the same either way.
+
+A trust point in favour of reading the DAR: whatever the level, the differential tests run the
+compiled DAR on the engine. Generating from L5 makes the compiler irrelevant to the argument;
+generating from L2 or L3 adds `convertModule` and the LF simplifier to what the tests must cover.
+
+### Where the generator lives
+
+- **In damlc** (recommended): a command that reads a DAR and writes Lean, in Haskell, on
+  the existing LF AST and decoder, reusing the data-dependencies reconstruction. `dpm build` can
+  then emit the Lean next to the DAR, and the same code could later read L3 if needed.
+- *Next to the engine:* a Scala exporter beside `Ast.scala` that dumps the typed AST as JSON for a
+  Lean-side generator. Closest to the engine's reading of LF, but without the class
+  reconstruction.
+- *Lean-native:* decode the DALF protobuf in Lean (Cedar wrote its own decoder). Self-contained,
+  but it re-implements interning and per-version decoding (`DecodeV2.scala` is 2,100 lines).
+
+## 3. Changes to the source, and proofs that survive them
+
+Three kinds of change.
+
+### The version under development changes with every PR
+
+In Splice the in-development version of a package (say `splice-amulet` 0.1.18) gets a new package
+id with every change; `dars.lock` tracks it, and only released DARs are kept in `daml/dars/`. The
+proofs have to follow that DAR without any of its intermediate states being kept.
+
+**Generated Lean must not depend on the package id.**
+
+- Name the Lean namespace after the package name, as SCU itself resolves packages by name.
+- Refer to other packages by name too. LF refers to dependencies by package id, so the generator
+  resolves ids to names; otherwise a one-line change in `splice-util` rewrites every file that
+  depends on it.
+- Record the id only in a lock file, like `dars.lock`.
+
+Then the in-development version is regenerated *in place*, a formatting-only change to the Daml
+gives no diff, and the diff of the generated Lean in a PR is the list of what changed. Git history
+is the only record of earlier states.
+
+**Keep breakage local.**
+
+- One Lean module per Daml module, so `lake` rebuilds only what depends on a change.
+- One spec lemma per function is the stable interface. A changed body breaks only its own spec
+  proof; callers depend on the spec. This is what keeps Aeneas proofs local.
+- Statements, invariants and abstraction functions live in hand-owned files, apart from the proofs.
+
+**What a Daml change can break**, and who repairs it:
+
+| The change | Effect | Repair |
+|---|---|---|
+| Does not reach the LF (comments, formatting) | none | none |
+| A body changes, its spec still holds | that spec's proof | an agent, in the same PR or a follow-up |
+| A spec no longer holds, the property still does | spec and the callers' proofs | an agent; the new spec is reviewed |
+| The invariant or abstraction function must change (new template, new field) | the refinement proof | a person decides, an agent proves |
+| The property no longer holds | nothing can repair it | a bug or an intended change of behaviour: a person decides |
+
+**When the proofs must be whole.** Three policies:
+
+- *Every PR.* CI fails unless the proofs build without `sorry`. Simplest, and the proofs gate
+  every Daml change. Workable only if agent repair is fast and reliable.
+- *Tracked debt* (recommended). A PR that changes Daml may leave `sorry` in proofs, never in
+  statements. CI regenerates, builds, and lists the open proofs in a checked-in debt file, so the
+  debt is visible in the diff. A scheduled agent job works the list off. Releasing a version
+  requires an empty list, `lake check` (kernel replay, standard axioms only) and unchanged pinned
+  statements (`lake comparator`, new in Lean 4.35, can replace the experiment's hand-made pins).
+- *At the release candidate only.* No cost during development, but a property that broke weeks
+  earlier is found late and repaired all at once.
+
+Under tracked debt a proof that an agent cannot repair is the useful signal: either the property
+broke (last row) or a reviewed statement has to change, and both are found within days of the PR.
+
+**SDK bumps** are the same problem at scale: the LF of unchanged source can change (simplifier,
+dictionary encoding). Specs confine the damage to spec proofs of the functions whose LF changed.
+This is the cost of generating from the DAR instead of from a higher level (section 2), and one of
+the things the upgrade PoC should measure.
+
+### A version is released, and the next one upgrades it
+
+- At release, the generated Lean of that version is frozen under a versioned namespace, like the
+  DAR in `daml/dars/`, and the in-place copy continues as the next version.
+- The property is about a ledger with several vetted versions at once: contracts created by v1
+  are exercised by v2 code after conversion (new `Optional` fields become `None`, `ensure` and
+  metadata are recomputed). The refinement formulation fits: the abstract model (`SupplyModel`) is
+  the stable part, and each package version proves that its choices refine it, under an
+  abstraction function that also covers contracts of older versions. The upgrade checker
+  guarantees only data compatibility; choice bodies may change freely, so each version needs its
+  proof.
+- How long to keep a frozen version: as long as it is vetted, because its choices can still run.
+  For a version that is no longer vetted only its contracts remain, so its code and proofs can be
+  dropped, keeping the proved invariant of its contracts as the assumption the next version
+  starts from.
+
+### The language changes (new LF version)
+
+Stable versions are 2.1 to 2.4; new ones add builtins
+and `Update` primitives and are backward compatible. The cost is one Lean definition plus spec
+lemmas per new builtin (68 stable builtins today) and a generator case per new AST node.
+
+A finding to plan around: **the LF spec is stale**. `daml-lf-2.rst` is still titled "Daml-LF 1
+specification", stops at 1.15, and does not mention `FAIL_WITH_STATUS` or `ledger_time_lt`. The
+proto and `Ast.scala` define LF 2.x in practice. So fidelity has to come from differential testing
+against Speedy: run the existing Daml Script suites through the executable Lean model and compare
+transaction trees. Longer term the Lean reference semantics could become the spec.
+
+## 4. vcgen
+
+Yes, hook up to it, behind a thin layer of our own.
+
+- **Status.** `mvcgen`/`Std.Do` is deprecated since Lean 4.35 in favour of `vcgen`/`Std.WP`, which
+  is still marked experimental and was still being renamed in 4.36 and 4.37-rc. Aeneas has not
+  finished moving. Expect churn; keep our specs in our own notation over it.
+- **What works today** (PoC, Lean 4.35):
+  - `Update := ReaderT Env (StateT Ledger LF)` gets its `WPMonad` instance by inference;
+  - `⦃pre⦄ mint2 a b ⦃post; ⊤⦄` (the supply changes by `a + b` if the run succeeds) is proved by
+    `vcgen` plus `simp`/`grind`, with the failing `ensure` branches discharged automatically.
+- **Consequence for the experiment.** Its `Update` is a hand-written function type with
+  hand-proved `_ok` lemmas per primitive. As a transformer stack, those lemmas become `@[spec]`
+  lemmas and the per-choice case analysis becomes `vcgen`.
+- **Open points.**
+  - `exercise` is recursive through the choice table; `partial_fixpoint` has instances for the
+    stack, but specs for recursive definitions are proved by hand (fixpoint induction).
+  - `Std.WP` has frame rules (`vcgen … frames`). The experiment's `Effect`/`Lawful` layer (created
+    and consumed contracts) is a hand-rolled frame rule; whether the built-in one replaces it is
+    worth a trial.
+  - `Std.WP` also accepts non-monadic program types, so a deep embedding could use `vcgen` too.
+  - No published large case study on generated code yet; elaboration time on a DAR of Amulet's
+    size is unmeasured.
+
+## 5. Standard library
+
+Three layers.
+
+1. **LF builtins and builtin types**: hand-written Lean, the trusted base, shared by everyone.
+   - `List`, `Optional`, `Text`, `Party`: Lean's `List`, `Option`, `String`.
+   - `Int64`: Lean `Int` with range-checked operations, so `omega` and `grind` apply. Lean's
+     `Int64` wraps, which is the wrong semantics.
+   - `Numeric n`: scaled `Int` with the spec's rounding, and spec lemmas into `Rat`.
+   - `GenMap`, `TextMap`: an ordered map under LF's value order.
+   - Each builtin gets a `@[spec]` lemma: on success the result equals the Lean function.
+2. **`daml-prim` and `daml-stdlib`** (97 modules, about 10k lines of Daml, already in every DAR):
+   translate them like any package, then *prove* spec lemmas that connect the common functions
+   (`DA.List`, `DA.Foldable`, `DA.Optional`, `DA.Map`, `DA.Set`) to Lean's. Aeneas hand-writes and
+   trusts its model of Rust's stdlib; here nothing needs trusting because the source is LF.
+3. **Property libraries** (the supply model, later ownership and its restricted variants), which
+   registries import.
+
+Layers 1 and 2 are versioned with the SDK and belong in one shared repository; layer 3 in Splice.
+
+## 6. Formulating the specs
+
+A risk of its own: a spec that is too strong breaks with every code change, one that is too weak
+proves nothing or has to be redone for each property, and a wrong one is worse than none. Specs
+sit at three levels, with different owners and different options.
+
+### Properties: what a registry promises
+
+Reviewed by people, shared across registries, stable across versions.
+
+| Option | Says | Fits |
+|---|---|---|
+| Invariant | every reachable state satisfies `I` | "holdings are positive", "locked amounts are backed" |
+| Step property | every commit relates the states before and after, given who authorized it | ownership: a balance changes only with the owner's consent |
+| Refinement of an abstract machine | an abstraction function maps each commit to steps of a small model | the supply model; the escrow spec of Stage 1 |
+| Enabledness | in every reachable state satisfying `P`, some command succeeds | "an instruction can never get stuck" (bug B2) |
+
+- Refinement subsumes the first two and is what registries can share: the model is the property,
+  and the table of restricted models is a table of machines.
+- The first three are safety properties and need only partial correctness. Enabledness is the
+  only one that needs "this run succeeds", so it is the only place where overflow and the other
+  failures of section 1 have to be ruled out. Today tests stand in for it.
+
+### Choices: the intermediate layer
+
+Written and repaired by agents; this is where the options differ most.
+
+| Option | The spec of a choice says | For | Against |
+|---|---|---|---|
+| A. Direct | under the abstraction, the choice is one of these model steps | no intermediate layer; the weakest and so the most stable statement | each property walks the code again; one obligation per choice and property |
+| B. State triple | pre- and postcondition on the whole ledger state | the textbook form, what `vcgen` consumes | the postcondition has to say that everything else is unchanged |
+| C. Effect summary | the contracts the transaction creates and consumes, as a function of the arguments and the fetched contracts | proved once, every property follows by reasoning about lists of contracts; matches Daml, where a choice *is* its transaction | the strongest statement, so it changes with most behaviour changes |
+| D. Separation logic | `cid ↦ c` as a resource: `create` produces it, `archive` consumes it, `fetch` needs it | "everything else unchanged" for free; fits a UTXO ledger; `Std.WP` has frames | untried here; authority and interface dispatch need a design |
+| E. Reference function | the body equals a simpler hand-written Lean function | executable, so testable against the engine | a second implementation to maintain |
+
+- The experiment uses C: `Effect` and `Lawful` give what a run creates and consumes, and
+  `ownership` and `total_supply` both follow from one lemma about weighted sums
+  (`applyCommit_weight`); `total_supply` took 100 to 130 lines, statement included.
+- A is cheaper for one property, C from the second property on. A registry has at least supply,
+  ownership and escrow, so I expect C to win; D is C with the bookkeeping done by the framework.
+- **Phrase the effect over interface views, not template payloads.** A summary in terms of the
+  `Holding` views created and archived is the same statement for every registry. That makes it
+  the natural unit to share: a behavioural spec per token-standard interface choice, in Splice,
+  that each implementation proves. It also survives payload changes in an upgrade.
+- Each choice spec needs two more ingredients:
+  - *Authority.* The controllers and the signatories of the consumed contracts, because consent
+    properties are about who authorized the effect.
+  - *Callees it does not know.* A choice that exercises an interface runs code of any vetted
+    implementation (finding F4). The spec either assumes closed vetting or takes the callee's
+    interface spec as a hypothesis.
+
+### Functions
+
+| Option | Use for |
+|---|---|
+| Exact value: on success the result equals this Lean expression | the stdlib, arithmetic, recursive functions |
+| Property only: on success the result satisfies `P` | functions whose exact result is irrelevant or volatile (fee schedules, rounding) |
+| No spec, unfold at the call site | small non-recursive helpers |
+| Success condition: succeeds exactly when `P` | only what enabledness needs |
+
+Aeneas writes a spec for every function. Here most helpers are small, so the choice is where to
+put the boundary: a spec for everything recursive, everything in the stdlib and everything called
+from more than one choice, and unfolding for the rest.
+
+### Where the specs are written
+
+- **In Lean, in hand-owned files beside the Daml** (recommended start). Full logic, and nothing
+  to build first.
+- **As annotations in the Daml source**, carried into Lean by the generator. Lean 4.36 has
+  `requires`/`ensures`/`throws` contracts on `do` blocks to target. Keeps spec and code together;
+  needs a design for an annotation language and is tied to the source level (section 2).
+- **As Daml boolean functions**, translated like any other code. Developers can read them and
+  Daml Script can test them, but they cannot quantify or mention the ledger, authority or the
+  transaction, so they cover function specs only.
+
+### Checking that a spec is the right one
+
+Proof checks the code against the spec; these check the spec.
+
+- Review and pinning of the property statements, as now.
+- Non-vacuity: executable runs that take every model step.
+- Mutation: seed a bug in the Daml (drop a guard, flip a sign) and require that a proof breaks.
+- **Replay history.** The abstraction function is executable, so it can be run over MainNet's
+  update history to check that every real transaction is a step of the model. That tests the
+  model and the abstraction before any proof exists. It needs a decoder from the scan data into
+  the model's contract types; I have not tried it.
+
+### Recommended combination
+
+1. Properties as refinement of shared abstract machines, plus invariants as needed. Enabledness
+   later, for the properties where getting stuck matters.
+2. Choices as effect summaries over interface views, with authority, proved once per choice;
+   properties follow from them without re-reading the code.
+3. Functions: exact-value specs at the boundary above, unfolding below it.
+4. Specs in Lean first; annotations in Daml once the shapes have settled.
+
+What is not known is how stable effect summaries are under real code changes, and whether
+interface-level summaries are expressive enough for Amulet (fees, rewards, expiry). The PoC
+compares A, C and D on the same choices.
+
+## 7. PoC work that removes the risk
+
+In order of information per effort:
+
+1. **Coverage.** A generator, run on the Amulet DAR with its dependencies. Measure the share of
+   definitions Lean accepts and catalogue the rejects (positivity, universes, generic builtins),
+   and how much of the class structure can be reconstructed from LF. This decides between
+   faithful dictionaries and re-sugared classes, and between LF and GHC Core as the input.
+2. **Fidelity.** Run the TestTokenV1 Daml Script tests through the generated model and compare
+   transaction trees with the engine's.
+3. **Proof ergonomics and spec shape.** Re-prove Stage 1 (`ownership`, `total_supply`) on generated
+   code with `vcgen`, with the choice specs formulated three ways (direct, effect summary,
+   separation logic; section 6). Compare proof size with the hand-written mirror, and in step 4
+   how each formulation survives change. Before proving, replay MainNet history against the
+   supply model.
+4. **Change.** Replay a series of real Splice commits to one package: regenerate after each and
+   measure the diff of the generated Lean and the proof repair, including one SDK bump. Then make
+   an upgrade of TestTokenV1 and state and prove the supply refinement for the two versions vetted
+   together.
+5. **Scale.** Lean elaboration time for the whole Amulet DAR.
+
+## Not verified
+
+- Kiro's and Hax's details come from search summaries; lean-lang.org, arXiv and kiro.dev could not
+  be fetched from the sandbox. Lean facts were read from the 4.35 sources and the release-note
+  sources on GitHub.
+- The PoC covers a toy `Update` without authorization, the action tree, or `exercise`; the
+  recursive function in it is defined but nothing is proved about it.
+- How often target code hits the positivity and universe problems is unknown until item 1 runs.
+- That class reconstruction from LF is good enough rests on damlc doing it for data-dependencies;
+  I have not tried it on Splice's DARs.
+- I have not checked how much LF expression-level location information survives in a release
+  build.

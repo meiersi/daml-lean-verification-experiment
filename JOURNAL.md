@@ -1049,3 +1049,26 @@ Small nit: the 'Sidequest.' prefix in the verso proofs is confusing for readers.
 - **Method.** A subagent inventoried every holding create and archive; I
   checked the mint, burn, allocation and batch claims against the code.
 - **Awaiting review:** the DA registry chapter and F4.
+
+### 2026-12-13: recommendation for embedding Daml-LF in Lean (REVIEW POINT)
+
+- **Asked.** Investigate options for embedding Daml-LF in Lean (failure monad
+  or junk values, source changes and proof maintenance, `vcgen`, the standard
+  library, the level in damlc to generate from, the shape of specs), and
+  package the recommendation for sharing.
+- **Done.** `docs/lf-embedding/`: `README.md` is the brief recommendation,
+  `background.md` the options and facts behind it, `poc/VcgenPoc.lean` a
+  standalone Lean check (failure monad `ExceptT Err Option`,
+  `partial_fixpoint`, a supply-style triple proved with `vcgen`). The PoC is
+  outside the `SpliceLean` library and the gate.
+- **Recommended.** Generate a shallow embedding from the LF in the DAR into a
+  failure monad; `Update` as a transformer stack with `vcgen`; three layers of
+  specs; proofs regenerated in place with tracked proof debt; fidelity by
+  differential testing.
+- **Method.** Two subagents (Daml-LF facts from the `canton` and `daml`
+  checkouts; prior art on the web); I checked the Lean claims against the
+  4.35 sources and by running the PoC. `background.md` lists what was not
+  verified.
+- **Not done.** `README.md` does not link to `docs/lf-embedding/` (it is the
+  maintainer's file).
+- **Awaiting review:** the recommendation.
