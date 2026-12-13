@@ -1211,3 +1211,40 @@ Small nit: the 'Sidequest.' prefix in the verso proofs is confusing for readers.
   here. No Daml changed.
 - **Awaiting review:** the model and the questions. Next, if agreed: the
   informal refinement proofs, as for supply.
+
+### 2026-12-13: the ownership model, revised (REVIEW POINT)
+
+- **Review** (commit `9e96fa1`, comments in the model): rename `debit` to
+  `burn` and `grant` to `offer`; only the admin, the owner or the receiver
+  may cancel an offer (`cancelOffer`); replace `settle` by settlements with
+  an id, to which owners allocate funds for the settlement's executors, with
+  steps allocate, settle and cancel.
+- **Done.** `SpliceLean/Sidequest/OwnershipModel.lean`:
+  - `Settlement` mirrors V2's `SettlementInfo`: executors and id
+    (`_refs/splice/token-standard/splice-api-token-allocation-v2/daml/Splice/Api/Token/AllocationV2.daml`
+    L38-L51). A V1 settlement is one with a single executor.
+  - State: `balance`, `offered (o, r)` (was `allowance o r`) and
+    `allocated (i, o)`. One helper `credit` for all three maps (replaces
+    `credit2`).
+  - Steps: `credit`, `burn`, `offer`, `accept`, `cancelOffer`, `allocate`,
+    `settle`, `cancelAllocation`, `seize`. `cancelOffer` and
+    `cancelAllocation` say who may take them; `settle` is an executor's.
+  - The example now runs allocate-then-settle.
+- **Decided, to confirm.**
+  1. *`accept` is new.* Removing `settle` removed the only way an offer is
+     taken up, so the receiver now accepts it, within the offer and the
+     owner's balance.
+  2. *An allocation fixes no receivers.* The executors choose the receivers
+     when they settle, as the comment reads ("funds to be used for
+     settlement by executors"). This also covers V2 iterations, where the
+     executors add legs within the funding
+     (`_refs/splice/token-standard/splice-token-standard-utils/daml/Splice/TokenStandard/Utils/Internal/Allocations.daml`
+     L400-L414). Fixing receivers per allocation would be the stronger
+     alternative.
+  3. *`cancelAllocation`* is open to the admin, the owner (withdraw) and any
+     executor (cancel), mirroring `cancelOffer`.
+  4. *`settle`* still takes a list of legs, now all of one settlement, since
+     allocations lock only net debits.
+- **Gate.** `scripts/check.sh --no-daml` green; `dpm test` still cannot run
+  here. No Daml changed.
+- **Awaiting review:** the revised model, and the four points above.
