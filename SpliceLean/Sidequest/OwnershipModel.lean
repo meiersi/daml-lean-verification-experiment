@@ -83,21 +83,18 @@ inductive Step (admin : Party) : State → Party → State → Prop
   | credit (s : State) (p q : Party) (a : Decimal) (ha : 0 ≤ a) :
       Step admin s p { s with balance := credit s.balance q a }
   /-- Party `p` debits `a` from its own balance. -/
-  | debit (s : State) (p : Party) (a : Decimal) (ha : 0 ≤ a) (hle : a ≤ s.balance p) :
+  | burn (s : State) (p : Party) (a : Decimal) (ha : 0 ≤ a) (hle : a ≤ s.balance p) :
       Step admin s p { s with balance := credit s.balance p (-a) }
   /-- Owner `o` allows `a` to be moved from it to receiver `r`. -/
-  | grant (s : State) (o r : Party) (a : Decimal) (ha : 0 ≤ a) :
+  | offer (s : State) (o r : Party) (a : Decimal) (ha : 0 ≤ a) :
       Step admin s o { s with allowance := credit2 s.allowance o r a }
-  /-- Anybody drops `a` of what `o` allowed to move to `r`. -/
-  | drop (s : State) (p o r : Party) (a : Decimal) (ha : 0 ≤ a) (hle : a ≤ s.allowance o r) :
+  /-- Admin, owner, receiver drops `a` of what `o` allowed to move to `r`. -/
+  | cancelOffer (s : State) (p o r : Party) (a : Decimal) (ha : 0 ≤ a) (hle : a ≤ s.allowance o r) :
       Step admin s p { s with allowance := credit2 s.allowance o r (-a) }
-  /-- Anybody moves the legs `ls`: amount `a` from owner `o` to receiver `r`,
-  for each `(o, r, a)`, within allowances and balances after all legs. -/
-  | settle (s : State) (p : Party) (ls : List (Party × Party × Decimal))
-      (ha : ∀ l ∈ ls, 0 ≤ l.2.2)
-      (hallow : ∀ o r, 0 ≤ (settleAll s ls).allowance o r)
-      (hbal : ∀ q, 0 ≤ (settleAll s ls).balance q) :
-      Step admin s p (settleAll s ls)
+
+  /-- Model settlement as allowing funds to be used for settlement by executors for settlement i -/
+  /-- actions: allocate, settle, cancel -/
+
   /-- The admin debits `a` from party `q`'s balance. -/
   | seize (s : State) (q : Party) (a : Decimal) (ha : 0 ≤ a) (hle : a ≤ s.balance q) :
       Step admin s admin { s with balance := credit s.balance q (-a) }
