@@ -68,11 +68,16 @@ def credit {α : Type} [DecidableEq α] (f : α → Decimal) (k : α) (a : Decim
 the first state to the last, taken by the party in the middle. `seizure`
 says whether the admin may seize holdings, so that each refinement theorem
 shows whether its registry needs it.
+
+Undo the seizure aspect: better pushed into a lower-level model or handled separately in the refinement.
+
 Model: the ownership model of the sidequest -/
 inductive Step (admin : Party) (seizure : Bool) : State → Party → State → Prop
-  /-- Anybody credits `a` to party `q`.
-  For example: receiving a transfer, claiming rewards, a mint. Who may
-  create value is the supply lens's question, so credits are free here. -/
+  /-- Anybody credits `a` to party `q`; e.g., receiving a transfer, claiming rewards, a mint.
+
+  Use this more brief style where sensible.
+
+  -/
   | credit (s : State) (p q : Party) (a : Decimal) (ha : 0 ≤ a) :
       Step admin seizure s p { s with balance := credit s.balance q a }
   /-- Party `p` debits `a` from its own balance.
@@ -91,7 +96,10 @@ inductive Step (admin : Party) (seizure : Bool) : State → Party → State → 
   /-- An executor of `i` debits `a` from owner `o`, within what `o`
   delegated to `i`.
   For example: settling a batch (followed by `credit`s to the receivers),
-  or accepting an offer (followed by a `credit` to the receiver). -/
+  or accepting an offer (followed by a `credit` to the receiver).
+
+  We do need multiple parties acting, as the executors must act jointly.
+  -/
   | spend (s : State) (p o : Party) (i : Settlement) (hp : p ∈ i.executors)
       (a : Decimal) (ha : 0 ≤ a) (hle : a ≤ s.delegated (i, o)) (hbal : a ≤ s.balance o) :
       Step admin seizure s p { balance := credit s.balance o (-a),
