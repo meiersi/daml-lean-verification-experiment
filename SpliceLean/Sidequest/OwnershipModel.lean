@@ -10,8 +10,9 @@ steps, by the executors it delegated to, within what it delegated, or by
 the admin.** It is the supply model's sibling (`SupplyModel.lean`): one
 model per instrument, and the admin is a parameter. Each step is taken by
 the parties acting together in it, because a settlement's executors act
-jointly. The token standard's mechanisms are spelled out one level down, in
-`DetailedOwnershipModel.lean`.
+jointly. A draft of the level below, which spells out the token standard's
+mechanisms, is in `DetailedOwnershipModel.lean`; it is a starting point,
+not yet agreed.
 
 **State.**
 * `balance p`: the total amount of `p`'s holdings, locked or not;

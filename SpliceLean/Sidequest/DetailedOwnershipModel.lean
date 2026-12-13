@@ -1,7 +1,25 @@
 import SpliceLean.Daml.Prelude
 
 /-!
-# Sidequest: the detailed ownership model (PROPOSAL, awaiting review)
+# Sidequest: the detailed ownership model (DRAFT: a starting point, not agreed)
+
+**Status.** Read `OwnershipModel.lean` first: it is the ownership model
+under review, and the one to explain the lens with. This file is an
+earlier, more detailed attempt, kept as a starting point for a second
+refinement level. It builds and its example runs, but its design has not
+been agreed, it does not yet match the high-level model in places, and
+nothing is proved about it: no refinement to the high-level model and no
+refinement from any registry. The `TODO`s below mark the known gaps; until
+they are resolved, do not cite it as the ownership specification.
+
+Open across the whole file:
+* TODO: steps are taken by a single party; the high-level model has steps
+  by several parties acting together, because executors act jointly. Align.
+* TODO: state and prove that this model refines `OwnershipModel.lean`
+  (balances per instrument; `delegated` = what offers and allocations can
+  still move).
+* TODO: decide whether `seize` belongs here or is handled separately in the
+  refinements (review of 2026-12-13).
 
 The second refinement level of the **ownership lens** (JOURNAL.md, sidequest
 entry from 2026-11-10: "owner controls outflows"), between the registries
@@ -21,7 +39,9 @@ Balances change by exactly these legs, and in no other way (`Step`); the
 mechanisms below only decide which legs may happen, and keep their own
 state. As in token standard V2, minting is a leg from the *mint account*,
 burning a leg to the *burn account*. Anybody may act for the mint account:
-who may mint is the supply lens's question, not this one's.
+who may mint is the supply lens's question, not this one's. (TODO: confirm
+this choice; it is what lets mint offers and mint allocations need no
+special cases.)
 
 **Mechanisms**, each its own step relation:
 * *mint and burn*: a party mints to itself or burns its own holdings; the
@@ -179,7 +199,8 @@ inductive MintBurnStep (admin : Party) : State → Party → List Leg → State 
   | burn (s : State) (p : Party) (l : Leg)
       (hs : l.sender = .party p) (hr : l.receiver = .burn) :
       MintBurnStep admin s p [l] s
-  /-- The admin seizes any holdings: burns them, or takes them itself. -/
+  /-- The admin seizes any holdings: burns them, or takes them itself.
+  TODO: keep here or move into the refinements (see the file header). -/
   | seize (s : State) (l : Leg) (hr : l.receiver = .burn ∨ l.receiver = .party admin) :
       MintBurnStep admin s admin [l] s
 
@@ -188,7 +209,10 @@ inductive MintBurnStep (admin : Party) : State → Party → List Leg → State 
 /-- Preapproval steps.
 Model: the detailed ownership model of the sidequest -/
 inductive PreapprovalStep (admin : Party) : State → Party → List Leg → State → Prop
-  /-- Receiver `r` preapproves instrument `i`, maintained by provider `v`. -/
+  /-- Receiver `r` preapproves instrument `i`, maintained by provider `v`.
+  TODO: in Amulet the provider signs too
+  (`_refs/splice/daml/splice-amulet/daml/Splice/AmuletRules.daml` L2173);
+  with multi-party steps, require both. -/
   | preapprove (s : State) (r : Party) (i : Instrument) (v : Party) :
       PreapprovalStep admin s r []
         { s with preapproved := fun k => if k = (r, i, v) then true else s.preapproved k }
@@ -234,7 +258,10 @@ inductive AllocationStep (admin : Party) : State → Party → List Leg → Stat
       (hlegs : ∀ l ∈ a.legs, 0 ≤ l.amount ∧ (l.sender = a.authorizer ∨ l.receiver = a.authorizer))
       (hfund : ∀ g, a.funding = some g → ∀ j, 0 ≤ g j) :
       AllocationStep admin s p [] { s with allocations := a :: s.allocations }
-  /-- The admin, the authorizer or an executor cancels an allocation. -/
+  /-- The admin, the authorizer or an executor cancels an allocation.
+  TODO: check per API version who may cancel: V1 needs executor, sender
+  and receiver together (`allocationControllers`); align with joint
+  executors in the high-level model. -/
   | cancel (s : State) (p : Party) (a : Allocation) (rest : List Allocation)
       (hp : p = admin ∨ SendsFrom p a.authorizer ∨ p ∈ a.settlement.executors)
       (hperm : s.allocations.Perm (a :: rest)) :
@@ -243,7 +270,13 @@ inductive AllocationStep (admin : Party) : State → Party → List Leg → Stat
   making the legs `ls`: exactly the legs of the allocations, each sender
   side allocated (receiving needs no allocation). Iterated allocations may
   add extra legs and carry funding forward, within what the authorizer
-  reserved; balances are checked after all legs, so amounts net out. -/
+  reserved; balances are checked after all legs, so amounts net out.
+  TODO: all executors should act jointly, as in the high-level model, not
+  one. TODO: the iteration bound `hfund` is a guess at what V2
+  implementations allow; check it against TestTokenV2, Amulet and the DA
+  registry. TODO: receiving needs no allocation here, although V2 batches
+  check receiver sides (created as receipt allocations by the receiver);
+  decide whether to model them. -/
   | settle (s : State) (p : Party) (i : Settlement) (hp : p ∈ i.executors)
       (fs : List Settled) (rest : List Allocation) (ls : List Leg)
       (hperm : s.allocations.Perm (fs.map (·.alloc) ++ rest))
@@ -262,7 +295,11 @@ inductive AllocationStep (admin : Party) : State → Party → List Leg → Stat
       AllocationStep admin s p ls
         { s with allocations := rest ++ fs.flatMap Settled.nextAlloc }
   /-- V1 execution: an executor makes the single leg of one sender's fixed
-  allocation. -/
+  allocation.
+  TODO: Daml's `Allocation_ExecuteTransfer` needs the executor, the sender
+  and the receiver together
+  (`_refs/splice/token-standard/splice-api-token-allocation-v1/daml/Splice/Api/Token/AllocationV1.daml`
+  L100-L102); require them once steps have several actors. -/
   | executeV1 (s : State) (p : Party) (a : Allocation) (l : Leg) (rest : List Allocation)
       (hp : p ∈ a.settlement.executors)
       (hv1 : a.legs = [l] ∧ a.authorizer = l.sender ∧ a.funding = none)
@@ -297,7 +334,9 @@ inductive Reachable (admin : Party) : State → Prop
 
 /-- Not vacuous: delivery versus payment. Alice and bob mint 5 USD and
 2 GLD; each allocates its sending leg to carol's settlement, and carol
-settles both. -/
+settles both.
+TODO: add examples of an iterated settlement and of netting; neither is
+exercised yet. -/
 example : ∃ s, Reachable "reg" s ∧
     s.balance ("alice", "USD") = 2 ∧ s.balance ("bob", "USD") = 3 ∧
     s.balance ("alice", "GLD") = 2 ∧ s.balance ("bob", "GLD") = 0 ∧

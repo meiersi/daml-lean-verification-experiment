@@ -1430,3 +1430,20 @@ Small nit: the 'Sidequest.' prefix in the verso proofs is confusing for readers.
 - **Gate.** `scripts/check.sh --no-daml` green; `dpm test` still cannot run
   here. No Daml changed.
 - **Awaiting review:** the multi-party steps.
+
+### 2026-12-13: the detailed ownership model marked as a draft
+
+- **Asked.** Share the state with collaborators; qualify the detailed model
+  so it stays a starting point without confusing readers.
+- **Done.** `SpliceLean/Sidequest/DetailedOwnershipModel.lean`: titled
+  "DRAFT: a starting point, not agreed", with a status paragraph (read the
+  high-level model first; nothing proved; not the specification) and TODOs
+  for the known gaps: single-party steps versus joint executors, the
+  refinement to the high-level model, where `seize` belongs, anybody acting
+  for the mint account, the preapproval provider's signature, who may
+  cancel an allocation, the unchecked iteration bound, receipt allocations,
+  V1 execution's three controllers, and the missing iterated and netting
+  examples. `OwnershipModel.lean` now calls the detailed model a draft. No
+  definitions changed.
+- **Gate.** `scripts/check.sh --no-daml` green; `dpm test` still cannot run
+  here. No Daml changed.
