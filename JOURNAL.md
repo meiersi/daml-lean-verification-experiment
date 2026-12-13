@@ -1447,3 +1447,15 @@ Small nit: the 'Sidequest.' prefix in the verso proofs is confusing for readers.
   definitions changed.
 - **Gate.** `scripts/check.sh --no-daml` green; `dpm test` still cannot run
   here. No Daml changed.
+
+### 2026-12-13: ownership branch rebased onto the embedding plan
+
+- **Asked (maintainer).** Rebase `doris/ownership-model` so that one branch
+  holds the embedding recommendation and the latest ownership models.
+- **Done.** Rebased onto `doris/lf-embedding-plan` (`main` plus the commit
+  that qualifies the models). One conflict, at the commit that first adds
+  `OwnershipModel.lean`: took this branch's version; journal entries kept in
+  both orders of arrival, so the ownership entries follow the embedding
+  ones. `SpliceLean/Sidequest/` is identical to the branch before the
+  rebase. The note in the entry above about the detailed model staying on a
+  branch no longer applies: `plan.md` now names the file.

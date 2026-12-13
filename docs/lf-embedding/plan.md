@@ -35,7 +35,7 @@ along only what the table marks.
 | `docs/lf-embedding/` (recommendation, background, this plan, `poc/`) | initial foray, under review | **Take along.** It is the brief. |
 | `SpliceLean/Sidequest/SupplyModel.lean` | proposed; revised over several reviews; five registries refine it by *informal* proof (`docs/supply-refinement/`); nothing is proved against code | **Take along**, as a given statement (below). |
 | `SpliceLean/Sidequest/OwnershipModel.lean`, the high-level ownership model | proposed on 2026-12-13 and revised that day; its last revision awaits review; no refinement, formal or informal, has been attempted | **Take along**, as a given statement that is likely to change. |
-| The detailed ownership model (branch `doris/ownership-model`) | a draft, not agreed, not aligned with the high-level model | Leave it. |
+| `SpliceLean/Sidequest/DetailedOwnershipModel.lean`, the detailed ownership model | a draft, not agreed, not aligned with the high-level model | Leave it. |
 | `docs/supply-refinement/` | informal proofs, some chapters awaiting review | Read for phase 5: it shows what the abstraction functions of real registries look like. Not needed before. |
 | `DEVIATIONS.md` | complete for the hand-written mirror | Use as a **checklist**: the new ledger model has to take a position on each entry (amounts, time, contract ids, privacy, vetting, requesters). Do not copy the positions. |
 | `SpliceLean/Ledger*.lean` | works; hand-written `Update` type, typed state, one requester, one command, closed package set | Read once for the authorization rules and for the idea of an effect (`Effect`, `Lawful`). **Do not port it**: the recommendation changes its foundations. |
