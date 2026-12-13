@@ -104,6 +104,9 @@ The properties to prove are refinements of two abstract models (`SupplyModel.lea
   code changes, and how large they get for Amulet's choices, is not known.
 - **The upgrade model.** The untyped-state design is worked out on paper only; choice arguments,
   variants and the choice of version at interface exercises are not yet examined.
+- **Other code.** A registry's refinement is proved for the registry alone. Other code can act
+  for any party that signs its contracts, so what the refinement means with such code vetted is
+  not yet stated; the plan gives it a phase of its own.
 - **Cost of change.** How much proof repair an ordinary PR, an upgrade and an SDK bump cause.
 - **Tooling churn.** `vcgen` replaced `mvcgen` in Lean 4.35 and is still being renamed.
 - **Building in the sandbox.** Whether damlc can be built from source where the agent works, and
@@ -124,10 +127,12 @@ on the work, point it at [START.md](START.md).
    also the first test of the two models against code.
 2. **More of the language.** `SimpleDvP`: nested exercises, type classes, the first
    standard-library functions. Decides the formulation of the specs.
-3. **Upgrades**, still on `SimpleAsset`: several vetted versions and the typed view.
-4. **Scale.** `TestTokenV1`, then coverage, build time, real commit history and a real upgrade of
+3. **Other code on the same ledger.** What a registry's refinement means, and why it stays
+   valid, when other Daml code is vetted next to it (non-interference).
+4. **Upgrades**, still on `SimpleAsset`: several vetted versions and the typed view.
+5. **Scale.** `TestTokenV1`, then coverage, build time, real commit history and a real upgrade of
    Amulet's packages.
-5. **Amulet**, and a second registry that imports the property definitions.
+6. **Amulet**, and a second registry that imports the property definitions.
 
 ## Files
 

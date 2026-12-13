@@ -23,25 +23,27 @@ for example, debit one party and credit another.
 abstract state (`Refines.reachable`), so whatever holds of all reachable
 states of the model holds of the registry, through `abs`.
 
-Open, for review:
-* TODO: the parties of a concrete step are the commit's requesters. A party
-  can also act through a contract it signed, with somebody else as the
-  requester (a delegation). Whether such steps should carry the signatory
-  as well is to be decided with the first example that needs it.
-  > the idea is to write proofs to the vetting state of only the registry and have
-  > the abstract model track the delegations that are allows. Thereby making a statement
-  > about all forms of delegation that are allowed.
-  >
-  > What's missing from the plan is to look into how to prove that other Daml code
-  > does not add more delegations and that the refiniment proof for a registry stays
-  > valid even when the other Daml code is vetted as well by all parties. This is its own
-  > phase. I'd consider it a kind of non-interference property. There are likely multiple:
-  > - template non-interference: no template choices are called by the other code.
-  > - interface non-interference: the `admin` party uniquely identifies the packages whose templates
-  >   instantiate it under the assumption that the `admin` party does make any commit on any of the other packages.
+**Who takes a concrete step (reviewed 2026-12-13).** The refinement of a
+registry is proved for a ledger on which only the registry's own packages
+are vetted. There, the parties of a step are the commit's requesters, and
+nothing else: no signatory is added for a choice that somebody else
+exercises on a contract it signed. Every way in which the registry's code
+lets one party act for another must therefore show up as a delegation that
+the model tracks (`Ownership.Step.delegate`), and the refinement is a
+statement about all the delegations the registry allows.
 
-* TODO: the supply model's steps have one actor; `Supply.system` lets any
-  one of the acting parties be that actor.
+**More parties than needed.** Both models allow a step to any larger group
+of parties (`supply_monotone`, `ownership_monotone`): a commit may have
+requesters whose authority the step does not need.
+
+Open:
+* TODO: other Daml code vetted next to the registry. It must not add ways
+  to act for a party that the model does not track, and the refinement must
+  stay valid when all parties vet it too: a non-interference property, of
+  several kinds (templates, interfaces). Not defined here yet; it is a
+  phase of its own in `docs/lf-embedding/plan.md`.
+* TODO: the supply model's steps have one actor; `Refinement.supply` lets
+  any one of the acting parties be that actor.
 -/
 
 namespace Refinement
@@ -67,6 +69,11 @@ Model: what one concrete step may map to -/
 inductive System.Steps {σ : Type} (S : System σ) (ps : List Party) : σ → σ → Prop
   | refl (s : σ) : S.Steps ps s s
   | cons {s t u : σ} : S.step s ps t → S.Steps ps t u → S.Steps ps s u
+
+/-- A step stays possible when more parties act.
+Model: a commit may have more requesters than a step needs -/
+def System.Monotone {σ : Type} (S : System σ) : Prop :=
+  ∀ s ps qs s', (∀ p ∈ ps, p ∈ qs) → S.step s ps s' → S.step s qs s'
 
 /-- `C` refines `A` under the abstraction `abs`.
 Model: refinement, as a forward simulation along a function -/
@@ -97,15 +104,35 @@ def supply (admin : Party) : System Supply.State where
   init := Supply.State.init
   step s ps s' := ∃ p ∈ ps, Supply.Step admin s p s'
 
-/-- The ownership model as a system.
-Model: `Ownership.Step`
-
-I wonder whether we don't also need to allow any superset of the parties that are allowed.
-
--/
+/-- The ownership model as a system. Any superset of the parties a step
+needs may take it: see `ownership_monotone`.
+Model: `Ownership.Step` -/
 def ownership (admin : Party) : System Ownership.State where
   init := Ownership.State.init
   step := Ownership.Step admin
+
+/-- The supply model allows a step to any larger group of parties. -/
+theorem supply_monotone (admin : Party) : (supply admin).Monotone := by
+  intro s ps qs s' hsub ⟨p, hp, hstep⟩
+  exact ⟨p, hsub p hp, hstep⟩
+
+/-- The ownership model allows a step to any larger group of parties: each
+step asks only that certain parties are among those acting. -/
+theorem ownership_monotone (admin : Party) : (ownership admin).Monotone := by
+  intro s ps qs s' hsub hstep
+  have hex : ∀ i, Ownership.Executes ps i → Ownership.Executes qs i :=
+    fun i h => ⟨h.1, fun e he => hsub e (h.2 e he)⟩
+  cases hstep with
+  | credit q a ha => exact .credit s qs q a ha
+  | debit p hp a ha hle => exact .debit s qs p (hsub p hp) a ha hle
+  | delegate o ho i a ha => exact .delegate s qs o (hsub o ho) i a ha
+  | spend o i hp a ha hle hbal => exact .spend s qs o i (hex i hp) a ha hle hbal
+  | undelegate o i hp a ha hle =>
+      exact .undelegate s qs o i
+        (hp.elim (fun h => .inl (hsub _ h))
+          (fun h => h.elim (fun h => .inr (.inl (hsub _ h))) (fun h => .inr (.inr (hex i h)))))
+        a ha hle
+  | seize hp q a ha hle => exact .seize s qs (hsub _ hp) q a ha hle
 
 /-- Reachability agrees with the supply model's own. -/
 theorem supply_reachable {admin : Party} {s : Supply.State}

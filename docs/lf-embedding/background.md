@@ -143,7 +143,7 @@ it works for packages we have no source for, and templates are first-class. Two 
 from the higher levels as *annotations*, which cannot change the meaning: source locations (LF
 keeps them per definition and on expressions), and class reconstruction.
 
-L3 becomes the better choice if the coverage measurement ([plan.md](plan.md), step 4.2) shows
+L3 becomes the better choice if the coverage measurement ([plan.md](plan.md), step 5.2) shows
 that class reconstruction from LF is lossy for real code. Decide after it; the monad, the
 `Update` stack and the builtin library are the same either way.
 
@@ -220,7 +220,7 @@ broke (last row) or a reviewed statement has to change, and both are found withi
 **SDK bumps** are the same problem at scale: the LF of unchanged source can change (simplifier,
 dictionary encoding). Specs confine the damage to spec proofs of the functions whose LF changed.
 This is the cost of generating from the DAR instead of from a higher level (section 2), and one of
-the things step 4.4 of the plan measures.
+the things step 5.4 of the plan measures.
 
 ### A version is released, and the next one upgrades it
 
@@ -616,9 +616,9 @@ Is that formalisation suitable? Yes, with two adjustments.
 |---|---|
 | Fits | Its `Value` is the untyped Daml-LF value that section 3 keeps in the ledger state. Its nodes follow Canton's and record signatories and arguments, which is what a comparison with the engine needs too. Commits have several requesters and several root actions. Validity can be stated for a set of honest parties. The contract model is any set of actions, so "the actions the generated code can produce" is one. A second, inductive definition of validity walks the ledger with a state of active contracts and is proved equivalent; it is close to an operational model and the natural proof target. No `sorry`, no dependencies. |
 | Missing, harmless at first | Ledger time, contract keys, rollback nodes, privacy. |
-| To adjust | Well-formedness asks all nodes on a contract to agree on its template id and argument. With upgrades they name different package versions; the definition has to compare by package name and by the value in normal form (phase 3). Its comment already notes this. |
+| To adjust | Well-formedness asks all nodes on a contract to agree on its template id and argument. With upgrades they name different package versions; the definition has to compare by package name and by the value in normal form (phase 4). Its comment already notes this. |
 | To add | `Value` has no decidable equality, and an executable model needs one, as does generic equality (section 2). It has to be written by hand. |
-| Practical | The repository is private; its owner has agreed to copying `Basis` and `Validation` into the new, Apache-licensed repository. Its increments on vetting and app instances are a different topic, of which the vetting state is worth reading for phase 3. Lean 4.36. |
+| Practical | The repository is private; its owner has agreed to copying `Basis` and `Validation` into the new, Apache-licensed repository. Its increments on vetting and app instances are a different topic, of which the vetting state is worth reading for phases 3 and 4. Lean 4.36. |
 
 What the theorem buys: the authorization and activeness rules of the Lean model are checked
 against a definition written independently, for another purpose, from the documentation. A
@@ -629,7 +629,8 @@ buy: anything about the Daml code's behaviour, which only the engine comparison 
 
 [plan.md](plan.md) orders the work into phases, from a model of one template to Amulet. The
 measurements this document refers to are made there: the comparison of spec formulations in phase
-2, the upgrade model in phase 3, and coverage, build time and the cost of change in phase 4.
+2, what other code on the ledger may do in phase 3, the upgrade model in phase 4, and coverage,
+build time and the cost of change in phase 5.
 
 ## Not verified
 
@@ -638,7 +639,7 @@ measurements this document refers to are made there: the comparison of spec form
   sources on GitHub.
 - The PoC covers a toy `Update` without authorization, the action tree, or `exercise`; the
   recursive function in it is defined but nothing is proved about it.
-- How often target code hits the positivity and universe problems is unknown until step 4.2 of
+- How often target code hits the positivity and universe problems is unknown until step 5.2 of
   the plan runs.
 - That class reconstruction from LF is good enough rests on damlc doing it for data-dependencies;
   I have not tried it on Splice's DARs.

@@ -1540,3 +1540,33 @@ Small nit: the 'Sidequest.' prefix in the verso proofs is confusing for readers.
 - **Not done.** The Daml half of this repository's gate was not run (`dpm`
   is not on the path); the change touches no Daml.
 - **Awaiting review:** `Refinement.lean`, and the plan as it now stands.
+
+### 2026-12-13: review of the refinement definition; a phase for other code (REVIEW POINT)
+
+- **Review (maintainer, commit `f8e0bf7`).** (1) On who takes a concrete
+  step: prove against the vetting state of the registry alone, and have the
+  model track the delegations that are allowed. Missing from the plan: how
+  to prove that other Daml code adds no delegations and that a registry's
+  refinement stays valid when that code is vetted too; a phase of its own,
+  a kind of non-interference, for templates and for interfaces. (2) Should
+  the ownership system allow any superset of the parties?
+- **Done.**
+  - `Refinement.lean`: the review's first point is now the file's stated
+    position (requesters only, registry packages only, delegations in the
+    model); other code is the remaining TODO. For (2): nothing to add.
+    Every premise of a step is of the form "these parties are among those
+    acting", so both models already allow any larger group; proved as
+    `supply_monotone` and `ownership_monotone` (`System.Monotone` is new).
+  - `plan.md`: a new phase 3, "other code on the same ledger"; upgrades,
+    scale and Amulet are now phases 4, 5 and 6. Step 2.3 changed.
+- **Finding.** "Other code adds no delegations" cannot hold of arbitrary
+  code. A choice on a foreign contract runs with its signatories' authority
+  and can exercise the registry's choices with it. `SimpleDvP` does this:
+  bob's `AcceptAndSettle`, requested by bob alone, transfers alice's asset
+  on the strength of her signature on the proposal, and `SimpleAsset` knows
+  of no delegation. So with requesters as a step's parties, `SimpleAsset`
+  next to `SimpleDvP` does not refine the ownership model. Step 2.3 now
+  records this as a Lean example, and step 3.2 compares three ways out:
+  restrict the other code; take as a step's parties those who authorize the
+  registry's outermost actions; or track foreign delegations in the model.
+- **Awaiting review:** the revised `Refinement.lean` and phase 3.
