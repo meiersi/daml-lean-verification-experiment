@@ -1345,3 +1345,37 @@ Small nit: the 'Sidequest.' prefix in the verso proofs is confusing for readers.
 - **Gate.** `scripts/check.sh --no-daml` green; `dpm test` still cannot run
   here. No Daml changed.
 - **Awaiting review:** the restructured model and the four points above.
+
+### 2026-12-13: a high-level ownership model; the previous one becomes the detailed model (REVIEW POINT)
+
+- **Review.** The model had become too complex for a first explanation;
+  keep it as the "detailed ownership model", a second refinement level, and
+  build a high-level "ownership model". Simplifications: an allocation is a
+  delegation of control over funds to the executors, in the context of
+  settlement `i`; anybody may credit.
+- **Done.**
+  - `SpliceLean/Sidequest/DetailedOwnershipModel.lean`: the previous model,
+    unchanged except for its name, its namespace (`DetailedOwnership`) and
+    its header.
+  - `SpliceLean/Sidequest/OwnershipModel.lean`, new, in the supply model's
+    shape: one model per instrument. State: `balance p` and
+    `delegated (i, o)`. Steps: `credit` (anybody, anyone), `debit` (one's
+    own), `delegate` (an owner, to settlement `i`), `spend` (an executor of
+    `i`, within the delegation), `undelegate` (admin, owner or executor),
+    `seize` (the admin).
+- **Decided, to confirm.**
+  1. *Per instrument,* like the supply model: without DvP, nothing in the
+     high-level model needs several instruments. The detailed model stays
+     per registry, and refines this one instrument by instrument.
+  2. *Offers are delegations too:* to a settlement whose only executor is
+     the receiver. That loses "only to the receiver", which is harmless for
+     the owner: it already gave the receiver control.
+  3. *Preapprovals disappear:* with free credits, a preapproved transfer is
+     the owner's `debit` plus a `credit`.
+  4. *`spend` only debits;* the executor then credits whomever, freely.
+- **Next, if agreed:** the refinement from the detailed model to this one
+  (delegated = what an owner's allocations and offers can still move), then
+  the registries against the detailed model.
+- **Gate.** `scripts/check.sh --no-daml` green; `dpm test` still cannot run
+  here. No Daml changed.
+- **Awaiting review:** the high-level model and the four points above.
