@@ -1109,3 +1109,14 @@ Small nit: the 'Sidequest.' prefix in the verso proofs is confusing for readers.
   versioned directory at release. A git tag plus Lake dependency does not
   work: two versions of a package share module names.
 - **Awaiting review:** the layout recommendation.
+
+### 2026-12-13: separation logic for choice specs, for and against
+
+- **Asked (maintainer).** What speaks for and against separation logic for
+  formulating the specs.
+- **Done.** Subsection "Separation logic, for and against" in
+  `docs/lf-embedding/background.md`, section 6. Main point against: owning a
+  resource is not Daml's notion of permission, so the frame rule is unsound
+  for a callee with borrowed authority (F4) unless footprints are indexed by
+  authority. Assessment: keep effect summaries as the statement, consider
+  separation logic as a proof technique only.

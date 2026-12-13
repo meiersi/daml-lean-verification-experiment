@@ -468,7 +468,8 @@ Written and repaired by agents; this is where the options differ most.
   `ownership` and `total_supply` both follow from one lemma about weighted sums
   (`applyCommit_weight`); `total_supply` took 100 to 130 lines, statement included.
 - A is cheaper for one property, C from the second property on. A registry has at least supply,
-  ownership and escrow, so I expect C to win; D is C with the bookkeeping done by the framework.
+  ownership and escrow, so I expect C to win; D is C with the bookkeeping done by the framework
+  (next subsection).
 - **State the summary over the templates of the package that defines the choice**, at that
   package's version. Interface views are too coarse: they hide the internal state the proofs
   need (Amulet's expiry and rates, the state of a transfer instruction, what a lock refers to).
@@ -482,6 +483,62 @@ Written and repaired by agents; this is where the options differ most.
   - *Callees it does not know.* A choice that exercises an interface runs code of any vetted
     implementation (finding F4). The spec either assumes closed vetting or takes the callee's
     interface spec as a hypothesis.
+
+### Separation logic, for and against
+
+Option D deserves a closer look, because a Daml ledger looks made for it and still does not fit
+in one important way.
+
+**For.**
+
+- *The ledger is a UTXO set.* A contract is created once, never changed, and archived once.
+  `cid ↦ c` is exactly such a resource: `create` produces one with a fresh id, a consuming
+  exercise uses it up, `fetch` needs it and gives it back.
+- *The frame rule.* A spec names only the contracts the choice touches; that the rest of the
+  ledger is unchanged follows from the logic. A state triple (B) has to say it, and a summary (C)
+  has to carry it through every composition.
+- *Daml's consistency rule is disjointness.* `cid ↦ c ∗ cid ↦ c'` is false, so a spec over the
+  input holdings `∗ᵢ cidᵢ ↦ hᵢ` excludes the same id appearing twice. With summaries, freshness,
+  "no id consumed twice" and "consumed only if active or created here" are side conditions (the
+  experiment's `Effect` has seven fields for them).
+- *Nested exercises compose.* The callee's triple is framed into the caller's proof. With
+  summaries the same step is reasoning about appended and filtered lists.
+- *Tooling exists in outline.* `Std.WP` has frames and `vcgen … frames`.
+
+**Against.**
+
+- *Owning a resource is not Daml's notion of permission.* In separation logic, code can touch
+  what its precondition hands it. In Daml, code can archive any active contract whose id it knows
+  and whose signatories' authority it holds, whether or not the caller passed it. So the frame
+  rule is unsound for a callee that runs with borrowed authority, which is finding F4. A sound
+  version has to index the footprint by authority ("a callee authorized by `A` cannot touch a
+  contract with a signatory outside `A`"). That logic would have to be designed and proved
+  sound; it is not off the shelf.
+- *Consent is not spatial.* Who authorized an effect is a fact about the context, and the
+  ownership property is about exactly that. Separation logic neither helps nor hinders there.
+- *The properties are global, the specs local.* Getting from local triples to "the supply is the
+  sum over all holdings" needs an adequacy theorem that interprets the whole ledger as one big
+  `∗`. That is easy for abstractions that add up over contracts. For invariants that relate
+  contracts (every lock refers to a live instruction, there is one rules contract) it needs
+  ghost state or explicit invariants, and the logic grows towards Iris.
+- *Negative and keyed facts* ("no contract with this key") are not local.
+- *Less to gain than usual.* Separation logic earns its keep with aliasing of mutable state.
+  Contracts are immutable, so the effect of a transaction is already a canonical object: the
+  contracts created and the contracts consumed. Writing that pair down (C) gives framing by
+  arithmetic, `state' = state + created − consumed`, and it is the exact effect, where a triple
+  may be weaker.
+- *The result is an assertion, not data.* Properties, differential tests and the upgrade lifting
+  (section 3) consume the lists of created and consumed contracts. From a triple they have to be
+  recovered through the adequacy theorem.
+- *Maturity.* Frames in `Std.WP` are experimental, the earlier `Std.Do` proof mode was deprecated
+  in Lean 4.36, and there is little Lean separation-logic code for agents to learn from.
+
+**Assessment.** D and C say the same thing; they differ in who does the bookkeeping. Keep the
+effect summary as the *statement* of a choice spec: it is data, it is what the layers above
+consume, and it reads like the transaction a Daml developer knows. Treat separation logic as a
+possible *proof technique* for deriving summaries, if the PoC shows that the bookkeeping for
+nested exercises is the expensive part and `grind` over lists does not handle it. Do not adopt it
+before the authority question has an answer.
 
 ### Functions
 
