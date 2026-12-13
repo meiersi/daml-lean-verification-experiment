@@ -1069,6 +1069,5 @@ Small nit: the 'Sidequest.' prefix in the verso proofs is confusing for readers.
   checkouts; prior art on the web); I checked the Lean claims against the
   4.35 sources and by running the PoC. `background.md` lists what was not
   verified.
-- **Not done.** `README.md` does not link to `docs/lf-embedding/` (it is the
-  maintainer's file).
+- **README.** Linked from the Layout section, at the maintainer's request.
 - **Awaiting review:** the recommendation.

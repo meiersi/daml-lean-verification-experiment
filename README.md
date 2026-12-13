@@ -31,6 +31,9 @@ Along the way, the experiment found three bugs in Splice's `TestTokenV2`
 - `daml/stageN/`: the stripped-down Daml module each stage mirrors, with its
   Daml Script tests.
 - `docs/`: the experiment, per-stage write-ups, references and upstream bugs.
+- [docs/lf-embedding/](docs/lf-embedding/README.md): a recommendation for
+  replacing the hand-written mirror by Lean generated from Daml-LF. An
+  initial foray, open for review.
 - [JOURNAL.md](JOURNAL.md): what was done, decided and learned, step by step.
 - [DEVIATIONS.md](DEVIATIONS.md): every way the Lean mirror differs from Daml
   semantics, and its effect on the properties.
