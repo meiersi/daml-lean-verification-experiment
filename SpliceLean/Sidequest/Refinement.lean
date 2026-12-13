@@ -28,6 +28,18 @@ Open, for review:
   can also act through a contract it signed, with somebody else as the
   requester (a delegation). Whether such steps should carry the signatory
   as well is to be decided with the first example that needs it.
+  > the idea is to write proofs to the vetting state of only the registry and have
+  > the abstract model track the delegations that are allows. Thereby making a statement
+  > about all forms of delegation that are allowed.
+  >
+  > What's missing from the plan is to look into how to prove that other Daml code
+  > does not add more delegations and that the refiniment proof for a registry stays
+  > valid even when the other Daml code is vetted as well by all parties. This is its own
+  > phase. I'd consider it a kind of non-interference property. There are likely multiple:
+  > - template non-interference: no template choices are called by the other code.
+  > - interface non-interference: the `admin` party uniquely identifies the packages whose templates
+  >   instantiate it under the assumption that the `admin` party does make any commit on any of the other packages.
+
 * TODO: the supply model's steps have one actor; `Supply.system` lets any
   one of the acting parties be that actor.
 -/
@@ -86,7 +98,11 @@ def supply (admin : Party) : System Supply.State where
   step s ps s' := ∃ p ∈ ps, Supply.Step admin s p s'
 
 /-- The ownership model as a system.
-Model: `Ownership.Step` -/
+Model: `Ownership.Step`
+
+I wonder whether we don't also need to allow any superset of the parties that are allowed.
+
+-/
 def ownership (admin : Party) : System Ownership.State where
   init := Ownership.State.init
   step := Ownership.Step admin
