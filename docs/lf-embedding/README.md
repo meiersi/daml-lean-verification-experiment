@@ -13,7 +13,17 @@ registry to be correct and proves it for its own registries, and other registrie
 definitions and prove them too. The proofs hold for the Daml-LF that ships, and across upgrades.
 
 So far this repository mirrors Daml in Lean by hand. This document recommends how to replace the
-hand-written mirror by a generated one, and what to try first.
+hand-written mirror by a generated one, and what to try first. Most of the repository is an
+earlier foray whose approach this recommendation leaves behind; [plan.md](plan.md) says which
+parts to take along and recommends doing the work in a fresh repository.
+
+The properties to prove are refinements of two abstract models, both proposals under review:
+
+- the [supply model](../../SpliceLean/Sidequest/SupplyModel.lean): the admin controls the
+  supply. Five registries refine it by informal proof; nothing is proved against code yet.
+- the [ownership model](../../SpliceLean/Sidequest/OwnershipModel.lean): a balance falls only by
+  its owner's steps, by executors within what the owner delegated, or by the admin. Proposed on
+  2026-12-13; no refinement has been attempted.
 [background.md](background.md) has the options considered and the reasons, section by section.
 
 ## Recommendation
@@ -45,9 +55,8 @@ hand-written mirror by a generated one, and what to try first.
    ([background §5](background.md#5-standard-library))
 
 5. **Formulate specs in three layers.**
-   - *Properties* are refinements of small abstract machines, such as the
-     [supply model](../../SpliceLean/Sidequest/SupplyModel.lean). People review them, registries
-     share them.
+   - *Properties* are refinements of small abstract machines: the supply and ownership models
+     above. People review them, registries share them.
    - *Choices* get one effect summary each: which contracts the transaction creates and consumes,
      stated over the templates of the package version that defines the choice. Interface views
      are too coarse for this: they hide the internal state the proofs need. Properties follow
@@ -100,7 +109,7 @@ new difficulty per phase, so that what is learned arrives early and cheaply:
 
 1. **The whole pipeline on one template.** `SimpleAsset` from the ledger-model documentation, 25
    lines of Daml: hand-written target, comparison with the engine, first proofs, first generator,
-   CI.
+   CI. This is also the first test of the two models against code.
 2. **More of the language.** `SimpleDvP`: nested exercises, type classes, the first
    standard-library functions. Decides the formulation of the specs.
 3. **Upgrades**, still on `SimpleAsset`: the untyped ledger state and the typed view.
@@ -110,7 +119,8 @@ new difficulty per phase, so that what is learned arrives early and cheaply:
 
 ## Files
 
-- [plan.md](plan.md): the steps, phase by phase, with what each one teaches and decides.
+- [plan.md](plan.md): what to take along from this repository, the steps phase by phase with what
+  each one teaches and decides, and a brief to start an agent on phase 1.
 - [background.md](background.md): options, facts and sources for each point above, and what was
   not verified.
 - [poc/VcgenPoc.lean](poc/VcgenPoc.lean): the failure monad, a recursive function without a

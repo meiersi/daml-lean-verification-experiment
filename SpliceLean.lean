@@ -15,6 +15,7 @@ import SpliceLean.Stage2.TestTokenV2
 import SpliceLean.Stage2.Lawful
 import SpliceLean.Stage2.Escrow
 import SpliceLean.Sidequest.SupplyModel
+import SpliceLean.Sidequest.OwnershipModel
 
 /-!
 # SpliceLean

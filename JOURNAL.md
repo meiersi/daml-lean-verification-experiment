@@ -1139,3 +1139,29 @@ Small nit: the 'Sidequest.' prefix in the verso proofs is confusing for readers.
   the ledger model and that is cheapest while the model is small. In each
   phase the target Lean is written by hand before the generator produces it.
 - **Awaiting review:** the plan.
+
+### 2026-12-13: status of the models; what to take along from this repository (REVIEW POINT)
+
+- **Asked (maintainer).** Qualify the status of the supply and ownership
+  models and incorporate the high-level ownership model from its branch;
+  qualify which pieces of the earlier forays in this repository to build on,
+  since they may confuse more than help; turn that into advice that makes it
+  easy to start an agent on the work.
+- **Done.**
+  - `SpliceLean/Sidequest/OwnershipModel.lean` copied from
+    `doris/ownership-model` at `9c902f7` (its header now names that branch
+    for the detailed model), imported in `SpliceLean.lean`. The detailed
+    model stays on the branch. Rebasing that branch onto this one will
+    conflict once, where the file is first added; take the branch's version.
+  - `docs/lf-embedding/plan.md`: a table of what in this repository to take
+    along, to use as a checklist, or to leave; the two models as given
+    statements that the small examples test; the working rules that carry
+    over; a brief to start an agent on phase 1. Steps 1.2, 1.4, 2.3, 3.5 and
+    4.1 changed accordingly: a new ledger model instead of a port of
+    `Ledger.lean`, refinement of the two models as the properties, Splice's
+    released TestTokenV1 instead of the stripped-down copy.
+  - `docs/lf-embedding/README.md`: the status of the two models.
+- **Recommended.** Do the delivery in a fresh repository, taking along only
+  the recommendation and the two models.
+- **Awaiting review:** the take-along table and the recommendation of a
+  fresh repository.
