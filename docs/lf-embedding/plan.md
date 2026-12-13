@@ -29,16 +29,33 @@ ones teach.
 
 ## Where the work lives
 
-All paths are relative to the workspace's `repos/` directory.
+Everything is built on **one branch of the `daml` repository**, taken from its most recent
+upstream `main`. The generator ends up in damlc, so this is where it lives in the long run too;
+progress is easy to share with open-source contributors; damlc is easy to change; and the
+examples of the early phases become the generator's unit and integration tests. There is no
+separate repository to set up.
+
+Repositories are named as they sit under the workspace's `repos/` directory.
 
 | What | Where | Notes |
 |---|---|---|
-| Lean libraries (builtins, ledger model, property models), the examples with their generated Lean, specs and proofs, the gate, these documents | **a new repository**, Apache 2.0 | The agent proposes its name (step 0.1). It is where the way of working is found, on small examples. In the long run the proofs of a package live with its Daml code, in Splice and in the registries' repositories, and the shared libraries wherever they are best maintained. Choose the name for that future, not for the first phases. |
-| The generator | **a branch of `daml`**, from its most recent upstream `main`, inside damlc | Handed back like any other work in the workspace. |
-| The reference for semantics | `canton-private` at commit `3965e3f44d0824832b364c99774114b6ce7ef3ed`, directory `community/daml-lf` | Read only. Cite it as path and line at that commit. |
+| Lean libraries (builtins, ledger model, property models), examples, specs and proofs, the gate, the rules, the journal, these documents | one new directory on the branch; `sdk/daml-lean/` unless a better place is found | Self-contained: nothing else in the repository depends on it, so the branch is easy to keep up with upstream. |
+| The generator | inside damlc, next to the code it reuses | The only part that touches existing code. Keep the hook into damlc small. |
+| The Lean build | a Lake package in the new directory, **to the side of Bazel** | The gate script calls `lake` itself. Put Lean under Bazel only if that turns out to be easy; do not spend a phase on it. |
+| The Daml of phases 1 to 3 | vendored into the new directory, changed where required | Each example has a `SOURCE.md` next to its code: where it came from (repository, commit, path) and every change made to it, with the reason. |
+| The Daml of phases 4 to 6 | the DARs of Splice's releases, as published (the Splice repository keeps them under `daml/dars/`) | Not vendored and not changed: the proofs are about what ships. Large generated Lean is produced by the gate, not checked in. |
+| The reference for semantics | `canton-private` at commit `3965e3f44d0824832b364c99774114b6ce7ef3ed`, directory `community/daml-lf` | Read only. Cite it as path and line at that commit. `daml` itself pins a Canton release (`sdk/canton/canton_version.bzl`) for its tests; note the difference where it matters. |
 
-Once these documents are copied to the new repository (step 0.2), that copy is the one to
-maintain.
+**The branch is meant to be public.** Write it for a contributor who was not there: nothing
+private goes in (no content of private repositories beyond what the table below marks, no
+internal data), `daml`'s `CONTRIBUTING.md` and `AI_POLICY.md` apply, and files carry the
+repository's copyright header. Commits are small and explained, because a named person has to be
+able to answer for every line when the work is proposed upstream.
+
+**Keeping up with upstream.** The branch will fall behind `main`. Do not rebase or merge on your
+own; say when it starts to hurt, and the maintainer decides.
+
+Once these documents are copied to the branch (step 0.2), that copy is the one to maintain.
 
 ## What to take from earlier work
 
@@ -55,12 +72,12 @@ browses that repository will imitate what is there. Take along only what the tab
 | `SpliceLean/Sidequest/Refinement.lean` | proposed 2026-12-13, awaiting review: what "refines" means, for both models | **Copy**, as a given statement that may still change. |
 | `SpliceLean/Daml/Prelude.lean` | the few types the models use (`Party`, `Decimal` as `Rat`) | **Copy** what the models import. |
 | `SpliceLean/Sidequest/DetailedOwnershipModel.lean` | a draft, not agreed, not aligned with the high-level model | Leave it. |
-| `lean/LedgerModel/Basis` and `lean/LedgerModel/Validation` in `dar-distribution-design` (commit `02f9ff8`) | a Lean formalisation of the detailed ledger model of the Canton documentation: values, nodes, actions, commits, ledgers; consistency, conformance, authorization and validity; and a second, inductive definition of validity proved equivalent. About 1,400 lines, Lean 4.36, no `sorry` | **Copy**; the maintainer owns it and has agreed to the copy. Use its types for transactions and stored values, and its validity as a check (step 1.6). Leave `PartyVetting/` and `AppInstances/` there; read `PartyVetting/` in phases 3 and 4. |
+| `lean/LedgerModel/Basis` and `lean/LedgerModel/Validation` in `dar-distribution-design` (commit `02f9ff8`) | a Lean formalisation of the detailed ledger model of the Canton documentation: values, nodes, actions, commits, ledgers; consistency, conformance, authorization and validity; and a second, inductive definition of validity proved equivalent. About 1,400 lines, Lean 4.36, no `sorry` | **Copy**; the maintainer owns it and has agreed to the copy under Apache 2.0. Use its types for transactions and stored values, and its validity as a check (step 1.6). Leave `PartyVetting/` and `AppInstances/` there; read `PartyVetting/` in phases 3 and 4. |
 | `DEVIATIONS.md` | complete for the hand-written mirror | Read as a **checklist**: the new ledger model has to take a position on each entry (amounts, time, contract ids, privacy, vetting, requesters). Do not copy the positions. |
 | `docs/supply-refinement/` | informal proofs, some chapters awaiting review | Read for phase 6: it shows what the abstraction functions of real registries look like. |
 | `SpliceLean/Ledger*.lean` | works; hand-written `Update` type, typed state, one requester, one command, closed package set | Read once for the authorization rules and for the idea of an effect (`Effect`, `Lawful`). **Do not port it.** |
 | `SpliceLean/Stage1`, `Stage2`, `daml/stage*`, and their properties `ownership`, `total_supply` and the escrow specs | mirrors of *stripped-down* Daml; Stage 1 proved, Stage 2 not | Do not imitate. Superseded as property statements by the models. Stage 1's proofs serve once, as a size comparison in step 4.1. |
-| `docs/EXPERIMENT.md`, the root `AGENTS.md`, `scripts/lint.py`, `tests/…/Pins.lean` | the rules and gates of the mirror experiment | Superseded by [AGENTS.template.md](AGENTS.template.md). "Mirror, don't redesign", source citations on every definition and the stages were about code written by hand. |
+| `docs/EXPERIMENT.md`, the root `AGENTS.md`, `scripts/lint.py`, `tests/…/Pins.lean` | the rules and gates of the mirror experiment | Superseded by [AGENTS.template.md](AGENTS.template.md) and by `daml`'s own contribution rules. "Mirror, don't redesign", source citations on every definition and the stages were about code written by hand. |
 | `JOURNAL.md`, `docs/stage*.md` | history | Not needed. |
 
 **The models are given, and may be wrong.** They are the property statements, and the maintainer
@@ -73,25 +90,26 @@ report with the example, not something to adjust on the way. They use `Rat` for 
 
 | Code | Source | Size | Brings |
 |---|---|---|---|
-| `SimpleAsset` | `daml`, `sdk/docs/source/overview/explanations/ledger-model/daml/SimpleAsset.daml` | 1 template of 25 lines with 2 choices; the 120-line file also holds four test scripts | `create`, a consuming and a non-consuming choice, `assert`, party equality |
+| `SimpleAsset` | already in `daml`: `sdk/docs/source/overview/explanations/ledger-model/daml/SimpleAsset.daml` | 1 template of 25 lines with 2 choices; the 120-line file also holds four test scripts | `create`, a consuming and a non-consuming choice, `assert`, party equality |
 | `SimpleDvP` | `SimpleDvP.daml`, same directory | 3 templates, 4 choices, 90 lines, plus scripts | nested `exercise`, `fetch`, contract ids in payloads, tuples, record equality through `Eq`, a second module |
 | `SimpleAsset` v2 | made in phase 3, following `cf-docs`, `docs-main/appdev/modules/m6-writing-first-upgrade.mdx` | one new `Optional` field, one new choice | upgrades |
-| `TestTokenV1` | Splice, `token-standard/examples/splice-test-token-v1`, as released | small | amounts, lists, interfaces, the token standard |
-| `TradingAppV2` | Splice, `token-standard/examples/splice-token-test-trading-app-v2` | small | other code that settles trades with a registry's tokens |
-| Amulet | Splice | large | the real target |
+| `TestTokenV1` | Splice's released DAR (`splice-test-token-v1`) | small | amounts, lists, interfaces, the token standard |
+| `TradingAppV2` | Splice's released DAR (`splice-token-test-trading-app-v2`) | small | other code that settles trades with a registry's tokens |
+| Amulet | Splice's released DARs | large | the real target |
 
 The first two are the examples of the ledger-model documentation, which also explains their
-transactions step by step. Move the templates into a package of their own, with the scripts in a
-test package, so that the DAR to translate depends only on the standard library.
+transactions step by step. Vendor them: copy the templates into a package of their own, with
+the scripts in a test package, so that the DAR to translate depends only on the standard
+library, and log that change in the example's `SOURCE.md`.
 
 ## Reviews
 
 The maintainer reviews at the points below. Only some of them block.
 
-- **Blocking: stop and wait for the answer.** The repository's name (0.1). Permission for a
-  download (0.3). Every property statement: an abstraction function, a refinement statement, a
+- **Blocking: stop and wait for the answer.** Permission for a download (0.3). Every property
+  statement: an abstraction function, a refinement statement, a
   change to a model, to `Refinement.lean` or to `LedgerModel`. The end of each phase.
-- **Not blocking: report, and go on unless told otherwise.** The layout of the repository, the
+- **Not blocking: report, and go on unless told otherwise.** The layout of the new directory, the
   adapted rules, the positions in `ASSUMPTIONS.md`, the intermediate specs, the generated Lean.
 
 While waiting, do the steps that do not depend on the answer, and say which you did.
@@ -103,18 +121,18 @@ there is anything to prove. Keep it minimal; every later phase adds to the gate 
 
 | Step | Do | Done when |
 |---|---|---|
-| 0.1 Name | Propose a name and a one-line description for the new repository. Ask the maintainer to create it and share it into the workspace. Steps 0.3 to 0.6 do not depend on it; do them meanwhile. | The repository is under `repos/`. |
-| 0.2 Contents and rules | Copy in what the table above marks, recording for each file the repository and commit it came from. One Lake package, one Lean toolchain. Add the Apache 2.0 licence. Install [AGENTS.template.md](AGENTS.template.md) as `AGENTS.md` and fill in its bracketed names. Start `JOURNAL.md`, `ASSUMPTIONS.md` and the proof-debt file, all empty. Fix what the copied documents say about their old location: links to the model files, the models' references to files left behind, and the table above. | `lake build` builds the models, `Refinement.lean` and `LedgerModel`. |
-| 0.3 Tools | Make these work from a fresh shell: a Lean toolchain of 4.36 or later (the ledger model needs it; 4.35.0 is installed under `~/.elan`); a JDK (Daml Script tests need one; none is installed); `dpm` (installed at `~/.dpm/bin/dpm`, not on the path). Path changes go into `/etc/sandbox-persistent.sh`; write the steps down in the repository so that they can be repeated. **Before downloading a release (a toolchain, a JDK, an SDK), ask, and wait for permission.** | `lean`, `java` and `dpm` run from a fresh shell; an empty Daml package builds and its empty test suite passes. |
+| 0.1 Branch | In `daml`, fetch upstream and create the branch from the most recent upstream `main`, named by the workspace's rules. Create the new directory. | The branch exists, with the directory and a one-paragraph README that says what it is for. |
+| 0.2 Contents and rules | Copy in what the table above marks, recording for each file the repository and commit it came from. One Lake package, one Lean toolchain. Install [AGENTS.template.md](AGENTS.template.md) as the directory's `AGENTS.md` and fill in its bracketed names. Start `JOURNAL.md`, `ASSUMPTIONS.md` and the proof-debt file, all empty. Fix what the copied documents say about their old location: links to the model files, the models' references to files left behind, and the table above. | `lake build` builds the models, `Refinement.lean` and `LedgerModel`. |
+| 0.3 Tools | Make these work from a fresh shell: a Lean toolchain of 4.36 or later (the ledger model needs it; 4.35.0 is installed under `~/.elan`); a JDK (Daml Script tests need one; none is installed); `dpm` (installed at `~/.dpm/bin/dpm`, not on the path). Path changes go into `/etc/sandbox-persistent.sh`; write the steps down in the new directory so that they can be repeated. **Before downloading a release (a toolchain, a JDK, an SDK), ask, and wait for permission.** | `lean`, `java` and `dpm` run from a fresh shell; an empty Daml package builds and its empty test suite passes. |
 | 0.4 The proof of concept, on the new Lean | Port `poc/VcgenPoc.lean` from Lean 4.35 to the chosen version. | It builds; the journal says what had to change. This is a first measure of how fast `vcgen` moves. |
-| 0.5 Build damlc | In `daml`, create the generator's branch from the most recent upstream `main` and build damlc from source (the repository has a Nix-based `dev-env`; `nix` is installed, `bazel` and `ghc` are not on the path). Downloads need permission, as in 0.3. | The built damlc compiles the empty Daml package of 0.3, or the journal says exactly where the build stops. |
-| 0.6 An engine oracle | Find out how to obtain, from a Daml Script run, the transactions the engine produced, as trees of nodes with their arguments and parties. Record the command, and which engine version it runs: the SDK's engine is not the pinned Canton commit, so note the difference. | One script's transactions are in a file. If no way is found, say so; the worked transactions of the ledger-model documentation then serve as the first oracle. |
-| 0.7 Gate | Write `scripts/check.sh` with what exists so far: the Lean build without warnings; `sorry` only where the proof-debt file lists it; the Daml build and tests. | It passes on the repository as it is, and fails when a `sorry` is added to a definition. |
+| 0.5 Build damlc | Build damlc from source on the branch (the repository has a Nix-based `dev-env`; `nix` is installed, `bazel` and `ghc` are not on the path). Downloads need permission, as in 0.3. | The built damlc compiles the empty Daml package of 0.3, or the journal says exactly where the build stops. Steps 1.1 to 1.6 do not need it: they can use the damlc that `dpm` installs. |
+| 0.6 An engine oracle | Find out how to obtain, from a Daml Script run, the transactions the engine produced, as trees of nodes with their arguments and parties. Record the command, and which engine version it runs: neither the SDK's engine nor the Canton release that `daml` pins is the reference commit, so note the difference. | One script's transactions are in a file. If no way is found, say so; the worked transactions of the ledger-model documentation then serve as the first oracle. |
+| 0.7 Gate | Write `check.sh` in the new directory, with what exists so far: the Lean build without warnings; `sorry` only where the proof-debt file lists it; the Daml build and tests. | It passes on the directory as it is, and fails when a `sorry` is added to a definition. |
 
 Steps 0.5 and 0.6 are spikes: they find out early whether two things the plan relies on are
 practical in the sandbox. A negative result is a result; report it and do not work around it.
 
-End of phase (blocking): the repository as set up, and the outcome of the two spikes.
+End of phase (blocking): the branch as set up, and the outcome of the two spikes.
 
 ## Phase 1: the whole pipeline, on `SimpleAsset`
 
@@ -130,7 +148,7 @@ stores them, so that phase 3 adds versions without changing the foundations.
 | 1.4 Compare with the engine | Run the scripts' scenarios in the Lean model too, and compare with the oracle of 0.6: transactions node by node, and failures. | The same scenarios succeed and fail in both, with the same transactions. | Whether the Lean ledger model does what the engine does; what a differential test needs. |
 | 1.5 First proofs | State and prove the effect summaries of `Transfer` and `Present` with `vcgen`. Then instantiate `Refinement.Refines` for the supply model and for the ownership model, with every asset counting 1 and the issuer as admin: propose the abstraction functions and the two statements, wait for review, then prove them. | Both refinements are proved without `sorry`, or a mismatch with a model or with `Refinement.lean` is reported with its example. | Whether effect summaries and `vcgen` work as recommended; the first test of the models against code. |
 | 1.6 Valid ledgers | Prove, once and for any contract code: every ledger the Lean ledger model can reach is valid in the sense of `LedgerModel` (consistent, well-authorized, well-formed, and conformant to the contract model that the code induces). The inductive definition of validity is the convenient target. **Limit: three sessions.** If it is not proved by then, report what is proved, what is missing and why, and go on. | The theorem is proved without `sorry`, or the mismatch is reported with the run that shows it, or the limit is reached and reported. | Whether the operational model and the declarative ledger model agree; which side is wrong where they do not. |
-| 1.7 Generator, first version | On the damlc branch, make the generator produce the Lean of step 1.2 from the DAR. | The proofs of 1.5 pass on its output unchanged. | How to read LF; what has to be recovered (names, classes, locations). |
+| 1.7 Generator, first version | In damlc, make the generator produce the Lean of step 1.2 from the DAR. | The proofs of 1.5 pass on its output unchanged. The generated Lean is checked in; comparing it with a fresh run is the generator's first test. | How to read LF; what has to be recovered (names, classes, locations). |
 | 1.8 The loop | Add to the gate: regenerate and compare, the lock file, the axioms of the proved statements. Then change the Daml (add a choice), regenerate, and repair. Read background, section 3, first. | The gate fails on the changed Daml until the generated Lean is regenerated, and then names the proofs to repair. | What a change costs; whether the generated Lean is stable. |
 
 Statements to review (blocking): the abstraction functions and refinement statements of 1.5.
@@ -175,9 +193,8 @@ in proof lines, split into generated and hand-written.
 
 Goal: the first real registry, `TestTokenV1`, refines both models; and its refinement stays valid
 when other Daml code is vetted next to it by all parties. The other code to test the formulations
-on is the trading app of the token standard's examples (`TradingAppV2`, in Splice under
-`token-standard/examples/splice-token-test-trading-app-v2`; check first which test token its
-allocations work with, and use `TestTokenV2` if it has to be that one).
+on is the trading app of the token standard's examples (`TradingAppV2`; check first which test
+token its allocations work with, and use `TestTokenV2` if it has to be that one).
 
 **The proof idea (agreed 2026-12-13).** Prove the refinement against the registry alone, on a
 ledger where only its packages are vetted. Then accept that parties can delegate their own
@@ -190,7 +207,7 @@ step to any group that includes the parties it needs, say the same.
 
 | Step | Do | Done when | Teaches |
 |---|---|---|---|
-| 4.1 `TestTokenV1` | Generate it from Splice's DAR and prove the two refinements, over its own packages. | Both refinements are proved without `sorry`. | Amounts, lists, `Numeric` and interfaces; proof size, with Stage 1 of the experiment as a rough comparison. |
+| 4.1 `TestTokenV1` | Generate it from Splice's released DAR (a download; ask first) and prove the two refinements, over its own packages. | Both refinements are proved without `sorry`. | Amounts, lists, `Numeric` and interfaces; proof size, with Stage 1 of the experiment as a rough comparison. |
 | 4.2 Packages in the ledger model | `Reachable` takes the set of vetted packages; the registry's packages are a subset of it. Generate the trading app. | The proofs of 4.1 are statements about the registry's packages alone, and still pass; a trading-app settlement runs in the Lean model. | What a ledger with foreign code needs. |
 | 4.3 State non-interference | Propose the statement (blocking): the ledger with any vetted set, seen as a system whose steps are the registry's outermost actions with their authorizers, refines the models. | The statement is agreed. | Whether the agreed idea can be stated simply. |
 | 4.4 Prove it once | Prove the lifting theorem for any registry: its refinement over its own packages implies the statement of 4.3. The authorization rule of the ledger model (step 1.6) is the likely main lemma. | The theorem is proved without `sorry`; the test token next to the trading app is an instance. | The cost of other code per registry: ideally none. |
@@ -220,7 +237,8 @@ abstraction function, to test the model before proving against it (background, s
 ## Phase 6: Amulet
 
 The supply and ownership refinements for Amulet, then for a second registry that imports the
-models. This is also where the proofs move next to the Daml code they are about. Plan it after
+models. This is also where the proofs move next to the Daml code they are about, in Splice;
+the generator and the Lean libraries stay with damlc. Plan it after
 phase 5; its shape depends on what was measured there.
 
 ## Kicking off
@@ -234,13 +252,13 @@ where it stands.
 ```
 
 One session per step, or per phase for the short ones. Later sessions find their place from the
-journal of the new repository.
+journal on the branch.
 
 ## What each phase decides
 
 | After phase | Decided |
 |---|---|
-| 0 | The rules and the layout; whether damlc can be built and the engine observed in the sandbox. |
+| 0 | The rules and the layout of the directory; whether damlc can be built and the engine observed in the sandbox. |
 | 1 | Is the pipeline workable at all; the shape of generated code; whether the Lean ledger model agrees with the engine and with the declarative ledger model; whether the models and the definition of refinement fit real code. |
 | 2 | The spec formulation; how type classes are translated. |
 | 3 | The ledger model with versions; the layout of versions. |

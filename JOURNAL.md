@@ -1589,3 +1589,26 @@ Small nit: the 'Sidequest.' prefix in the verso proofs is confusing for readers.
   6; step 2.3 only records the `SimpleDvP` run. `README.md` and
   `background.md` follow.
 - **Awaiting review:** phase 4 of the plan.
+
+### 2026-12-13: the work moves onto one branch of `daml`; no new repository
+
+- **Decided (maintainer).** Build the generator and validate the approach
+  on a branch of the `daml` repository instead of a new repository: easy to
+  share with open-source contributors, easy to change damlc, it is where
+  the generator ends up, and the experiments become its unit and
+  integration tests. Early phases vendor Daml and change it where required,
+  logging the changes with the code; later phases use the DARs of Splice's
+  releases. If Lean is tricky to fit into Bazel, it stays to the side and
+  the CI scripts call it.
+- **Concerns raised, none blocking.** The branch is public, so the copied
+  ledger model and everything else on it is; the Canton reference commit is
+  in a private repository and `daml` pins a different Canton release for
+  its tests; a long-lived branch falls behind upstream; `daml`'s AI policy
+  asks that a named person can answer for every line.
+- **Done.** `plan.md`: "Where the work lives" rewritten for one branch and
+  one self-contained directory (`sdk/daml-lean/` suggested), Lean to the
+  side of Bazel, a `SOURCE.md` per vendored example, released DARs from
+  phase 4; phase 0 loses the naming step, the wait for a repository and the
+  licence; steps 1.1 to 1.6 do not depend on building damlc.
+  `AGENTS.template.md`: rules for a public branch, vendored Daml and
+  upstream. `START.md`, `README.md`, `background.md` follow.

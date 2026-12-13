@@ -618,7 +618,7 @@ Is that formalisation suitable? Yes, with two adjustments.
 | Missing, harmless at first | Ledger time, contract keys, rollback nodes, privacy. |
 | To adjust | Well-formedness asks all nodes on a contract to agree on its template id and argument. With upgrades they name different package versions; the definition has to compare by package name and by the value in normal form (phase 3). Its comment already notes this. |
 | To add | `Value` has no decidable equality, and an executable model needs one, as does generic equality (section 2). It has to be written by hand. |
-| Practical | The repository is private; its owner has agreed to copying `Basis` and `Validation` into the new, Apache-licensed repository. Its increments on vetting and app instances are a different topic, of which the vetting state is worth reading for phases 3 and 4. Lean 4.36. |
+| Practical | The repository is private; its owner has agreed to copying `Basis` and `Validation` under Apache 2.0. Its increments on vetting and app instances are a different topic, of which the vetting state is worth reading for phases 3 and 4. Lean 4.36. |
 
 What the theorem buys: the authorization and activeness rules of the Lean model are checked
 against a definition written independently, for another purpose, from the documentation. A

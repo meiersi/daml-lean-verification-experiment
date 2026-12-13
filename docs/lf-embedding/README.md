@@ -13,8 +13,8 @@ Daml code, shared across registries, about the Daml-LF that ships, and valid acr
 
 The first experiment (`daml-lean-verification-experiment`) mirrors Daml in Lean by hand. This
 document recommends how to replace the hand-written mirror by a generated one, and what to try
-first. The work is done in a fresh repository; [plan.md](plan.md) says where each part lives and
-which parts of the experiment to take along.
+first. The work is done on one branch of the `daml` repository; [plan.md](plan.md) says where
+each part lives and which parts of the experiment to take along.
 
 The properties to prove are refinements of two abstract models (`SupplyModel.lean` and
 `OwnershipModel.lean`, in the experiment under `SpliceLean/Sidequest/`):
@@ -119,8 +119,9 @@ The properties to prove are refinements of two abstract models (`SupplyModel.lea
 new difficulty per phase, so that what is learned arrives early and cheaply. To start a session
 on the work, point it at [START.md](START.md).
 
-0. **Setup.** A fresh repository with its rules, the tools, and two early trials: building damlc
-   from source, and getting the engine's transactions out of a script run.
+0. **Setup.** A branch of `daml` with a directory for the Lean side and its rules, the tools,
+   and two early trials: building damlc from source, and getting the engine's transactions out
+   of a script run.
 1. **The whole pipeline on one template.** `SimpleAsset` from the ledger-model documentation, a
    template of 25 lines: hand-written target, ledger model with untyped state, comparison with
    the engine, first proofs, validity of reachable ledgers, first generator, the gate. This is
@@ -140,7 +141,8 @@ on the work, point it at [START.md](START.md).
   goal, what to read, where to begin.
 - [plan.md](plan.md): where the work lives, what to take from earlier work, and the steps phase
   by phase with what each one teaches and decides.
-- [AGENTS.template.md](AGENTS.template.md): the rules of engagement for the new repository.
+- [AGENTS.template.md](AGENTS.template.md): the rules of engagement for the work on the `daml`
+  branch.
 - [background.md](background.md): options, facts and sources for each point above, and what was
   not verified.
 - [poc/VcgenPoc.lean](poc/VcgenPoc.lean): the failure monad, a recursive function without a

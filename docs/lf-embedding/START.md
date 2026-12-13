@@ -38,13 +38,13 @@ now? When the two pull apart, take the small step and write down what it leaves 
 | [README.md](README.md) | The recommendation, in brief: how to get Daml-LF into Lean and how to organise specs and proofs. |
 | [plan.md](plan.md) | Where the work lives, what to take from earlier work, and the phases and steps, from one template to Amulet. |
 | [background.md](background.md) | The options behind each recommendation. Read a section when the plan sends you there or when you doubt a recommendation. |
-| [AGENTS.template.md](AGENTS.template.md) | The rules of engagement for the new repository, to be installed in phase 0. |
+| [AGENTS.template.md](AGENTS.template.md) | The rules of engagement for the work, to be installed with it in phase 0. |
 | [poc/VcgenPoc.lean](poc/VcgenPoc.lean) | A toy that shows the failure monad and `vcgen` working (Lean 4.35). |
 | `SupplyModel.lean`, `OwnershipModel.lean` (in `daml-lean-verification-experiment`: `SpliceLean/Sidequest/`) | The two abstract models: the property statements to prove refinements of. The supply model is proposed, the ownership model agreed; neither has been proved against code. |
 | `Refinement.lean`, same directory | What "refines" means: a proposal, awaiting review. |
 | `dar-distribution-design`, `lean/LedgerModel/` | A Lean formalisation of the ledger model of the Canton documentation. Its types describe transactions; its notion of a valid ledger is a check on ours. |
 | `canton-private` at commit `3965e3f44d0824832b364c99774114b6ce7ef3ed`, `community/daml-lf` | Canton's Daml-LF engine: the reference for what Daml code does. |
-| `daml` | The compiler. The generator is built on a branch of it, inside damlc; it also holds the first examples. |
+| `daml` | The compiler. **All of the work is built on one branch of it**: the generator inside damlc, the Lean libraries, the examples and the proofs in a directory of their own. It also holds the first examples. |
 
 Repositories are named as they sit under the workspace's `repos/` directory.
 
@@ -58,19 +58,19 @@ has a table of the few parts worth a look, and why.
    three model files, then of [background.md](background.md) sections 1, 2 and 4 (the embedding),
    6 (specs) and 7 (the engine and the ledger model). Section 3 (changes and upgrades) is needed
    from step 1.8 on.
-2. Find out where you are in the plan: the journal of the new repository says which step was
-   done last. If there is no new repository yet, you are at phase 0.
+2. Find out where you are in the plan: the journal on the work's branch of `daml` says which
+   step was done last. If there is no such branch yet, you are at phase 0.
 3. Do the next step. One step at a time, in the plan's order, under the rules of
-   [AGENTS.template.md](AGENTS.template.md) (in the new repository: its `AGENTS.md`).
+   [AGENTS.template.md](AGENTS.template.md) (once installed on the branch: the `AGENTS.md` there).
 4. Stop where the plan's section "Reviews" says a review blocks, and whenever a step's "done
    when" cannot be met. Say what you found; do not work around it.
 
 You work in a workspace with several repositories under `repos/`; its own instructions govern
-git and how work is handed back. The work gets a repository of its own, which is where the way
-of working is found on small examples; it is not where the proofs of Splice's packages will end
-up. If there is none yet, phase 0 starts with proposing its name: choose it for the long-term
-goal above, not for the first phases, and ask the maintainer to create and share it. Ask too
-before downloading a release of a tool. Nothing else needs asking before starting.
+git and how work is handed back. The work lives on one branch of `daml`, which is meant to be
+shared with open-source contributors, so nothing private goes into it. The early examples are
+there to find the way of working and to become the generator's tests; the proofs of Splice's
+packages will end up next to their Daml code. Ask before downloading a release of a tool or of
+Splice's DARs. Nothing else needs asking before starting.
 
 ## How to report
 

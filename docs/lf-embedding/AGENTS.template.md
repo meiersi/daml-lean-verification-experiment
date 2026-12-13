@@ -1,11 +1,12 @@
-# Working in this repository
+# Working in this directory
 
-Copy this file to the new repository as `AGENTS.md` in phase 0 and fill in the bracketed names. It
-is deliberately short: add a rule only when its absence has caused a problem, and say which.
+Copy this file into the work's directory on the `daml` branch as `AGENTS.md` in phase 0 and fill
+in the bracketed names. It is deliberately short: add a rule only when its absence has caused a
+problem, and say which. Paths below are relative to that directory.
 
 ## Purpose
 
-`docs/lf-embedding/START.md` states the goal this repository works towards;
+`docs/lf-embedding/START.md` states the goal this work is for;
 `docs/lf-embedding/plan.md` has the steps. Read `START.md` at the start of every session.
 
 ## The loop
@@ -27,8 +28,11 @@ is deliberately short: add a rule only when its absence has caused a problem, an
   holds when a model cannot express what the code does, or permits what it should not.
 - **Generated files are never edited by hand.** Change the generator, or report the problem.
 - **Agents own** the generator, the libraries, the intermediate specs and the proofs.
-- **The generator lives in damlc**, on a branch of the `daml` repository. Its output is checked
-  in here; the gate regenerates and compares.
+- **The generator lives in damlc**; keep its hook into existing code small. Its output for the
+  small examples is checked in, and the gate regenerates and compares: the examples are the
+  generator's tests.
+- **Vendored Daml** has a `SOURCE.md` next to it: where it came from, and every change made to
+  it, with the reason. Released DARs are used as published.
 - `docs/lf-embedding/` is the maintainer's. Propose changes to it in the journal and the report.
 
 ## Definitions and proofs
@@ -61,7 +65,8 @@ makes the model reach more states or fewer, and what it does to each property pr
 
 ## The gate
 
-[`scripts/check.sh`] must pass before every commit. From phase 0: the Lean build without
+[`check.sh`] must pass before every commit. It calls `lake` itself; the Lean side is not part of
+the Bazel build unless that proves easy. From phase 0: the Lean build without
 warnings other than the listed proof debt; `sorry` only where [the proof-debt file] lists it;
 the Daml build and Daml Script tests. Added when they exist: the Lean tests; regeneration of the
 generated files with no difference; the axioms of the agreed theorems. If a tool is missing, say
@@ -69,8 +74,17 @@ so in the report; do not skip the step silently.
 
 ## Tools and downloads
 
-Ask, and wait for permission, before downloading a release of a tool (a Lean toolchain, a JDK,
-an SDK, a compiler). Write down how each tool was set up, so that the setup can be repeated.
+Ask, and wait for permission, before downloading a release: of a tool (a Lean toolchain, a JDK,
+an SDK) or of Splice's DARs. Write down how each tool was set up, so that the setup can be
+repeated.
+
+## A public branch
+
+The branch is meant to be shared with open-source contributors. Nothing private goes into it.
+`CONTRIBUTING.md` and `AI_POLICY.md` at the root of the repository apply: files carry the
+copyright header, and every change is small and explained enough for a named person to answer
+for it. Do not rebase onto or merge upstream `main` on your own; say when the branch has fallen
+too far behind.
 
 ## The journal
 
