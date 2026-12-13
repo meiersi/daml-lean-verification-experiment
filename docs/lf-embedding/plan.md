@@ -1,6 +1,7 @@
 # Embedding Daml-LF in Lean: the steps
 
-How to start on the [recommendation](README.md). Like the recommendation, this is an initial
+The steps towards the goal stated in [START.md](START.md), following the
+[recommendation](README.md). Like the recommendation, this is an initial
 foray (2026-12-13) and will profit from review and refinement; expect the later phases to change
 with what the earlier ones teach.
 
@@ -9,7 +10,7 @@ with what the earlier ones teach.
 - **Small code first.** Every part of the pipeline (generator, builtin library, ledger model,
   specs, proofs, CI) first meets 25 lines of Daml. Problems of design show up there in
   hours. Problems of scale come later, one at a time.
-- **One new difficulty per phase.** Phase 1 is the pipeline. Phase 2 is more of the language.
+- **One new difficulty per phase.** Phase 0 is the repository. Phase 1 is the pipeline. Phase 2 is more of the language.
   Phase 3 is upgrades. Phase 4 is scale. Do not start a phase early: upgrades in particular
   change the ledger model, and are much easier to fit in while the model is small.
 - **Know the output before you automate it.** In each phase, first write by hand the Lean you
@@ -50,15 +51,8 @@ cannot express what `SimpleAsset` or `SimpleDvP` does, or allows what should be 
 is a finding to report with the example, not something to adjust on the way. They use `Rat` for
 amounts and `String` for parties; an abstraction function maps the generated types to these.
 
-**Working rules** (carried over from the experiment):
-
-- Small increments. Each one builds, and has no `sorry` except in the proof of a property that
-  has been stated and not yet proved.
-- The maintainer owns the property statements and every definition they depend on. Propose,
-  then wait. If a statement turns out false, show the counterexample and stop.
-- A property comes with an executable run that shows it is not vacuous.
-- Every assumption of the ledger model is written down with its effect on the properties.
-- A journal entry per step; stop at the review points.
+**Working rules.** The ones that carry over from the experiment are in
+[AGENTS.template.md](AGENTS.template.md), which phase 0 installs in the new repository.
 
 ## The example code
 
@@ -74,6 +68,20 @@ The first two are the examples of the ledger-model documentation, which also exp
 transactions step by step. Their files contain Daml Script tests (a double spend, a theft, an
 authorization error). Move the templates into a package of their own, with the scripts in a test
 package, so that the DAR to translate depends only on the standard library.
+
+## Phase 0: the repository
+
+Goal: a place to work in which the rules are clear and the gate runs, before there is anything
+to prove. Keep it minimal; every later phase adds to the gate what it needs.
+
+| Step | Do | Done when |
+|---|---|---|
+| 0.1 Contents | In the new repository: copy `docs/lf-embedding/`, and the two model files with the small prelude they import, into a Lake package with the Lean toolchain of `poc/`. Record where each file came from (repository and commit). | `lake build` builds the two models. |
+| 0.2 Rules | Install [AGENTS.template.md](AGENTS.template.md) as `AGENTS.md`, adapted to the host setup. Start `JOURNAL.md`, `ASSUMPTIONS.md` (empty) and the proof-debt file (empty). | A new session that reads only `AGENTS.md` and `START.md` knows what to do next. |
+| 0.3 Tools | Check that Lean, `dpm` and the Daml SDK work: build the `poc/`, and build and test an empty Daml package. | Both run; missing tools are reported, not worked around. |
+| 0.4 Gate | Write `scripts/check.sh` with what exists so far: the Lean build without warnings, a check that `sorry` occurs only where the proof-debt file lists it, the Daml build and tests. Run it in CI if the host offers one. | The gate passes on the repository as it is, and fails when a `sorry` is added to a definition. |
+
+Review point: the adapted `AGENTS.md` and the layout of the repository.
 
 ## Phase 1: the whole pipeline, on `SimpleAsset`
 
@@ -147,37 +155,24 @@ two models stand by then.
 
 ## Kicking off
 
-One agent session per step, or per phase for the short ones. Give it this plan and no more
-context than it names. A brief for phase 1:
+Point a new session at [START.md](START.md); it is written to be the only thing a session needs
+to be told. For example:
 
 ```
-Deliver phase 1 of docs/lf-embedding/plan.md, step by step.
-
-Read first, in this order: docs/lf-embedding/README.md; plan.md up to and including phase 1;
-background.md sections 1, 2 and 4. Read the two model files. Read nothing else from the old
-repository unless the plan's table sends you there.
-
-Inputs: SimpleAsset.daml from the Daml repository (path in plan.md); SupplyModel.lean and
-OwnershipModel.lean, which are given statements: do not edit them, report mismatches.
-
-Rules: the working rules in plan.md. Do one step, run the build, write a journal entry, commit.
-Stop and report at each review point, and whenever a step's "done when" cannot be met.
-
-Out of scope: SimpleDvP, upgrades, an untyped ledger state, standard-library functions that
-SimpleAsset does not use, any generality in the generator beyond SimpleAsset.
-
-Start with step 1.1 and report what the LF contains before writing any Lean.
+Read docs/lf-embedding/START.md and take up the work where it stands.
+The new repository is at <path>.
 ```
 
-Before the first session, set up the fresh repository with: `docs/lf-embedding/`, the two model
-files with the small prelude they import, a Lake package, the Lean toolchain of `poc/`, and an
-`AGENTS.md` that contains the working rules and points to this plan. Step 1.1 needs `dpm` and
-the Daml SDK.
+One session per step, or per phase for the short ones. Each phase has an explicit scope; what is
+out of scope in phase 1 is `SimpleDvP`, upgrades, an untyped ledger state, standard-library
+functions that `SimpleAsset` does not use, and any generality in the generator beyond
+`SimpleAsset`.
 
 ## What each phase decides
 
 | After phase | Decided |
 |---|---|
+| 0 | The rules of engagement and the layout of the repository. |
 | 1 | Is the pipeline workable at all; the shape of generated code. |
 | 2 | The spec formulation; how type classes are translated. |
 | 3 | The ledger model; the layout of versions. |

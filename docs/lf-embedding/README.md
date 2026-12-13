@@ -104,8 +104,10 @@ The properties to prove are refinements of two abstract models, both proposals u
 
 ## First steps
 
-[plan.md](plan.md) has the steps in detail. They go from a very small model to Amulet, with one
-new difficulty per phase, so that what is learned arrives early and cheaply:
+[plan.md](plan.md) has the steps in detail. They start with setting up a fresh repository and its
+rules (phase 0), then go from a very small example to Amulet, with one new difficulty per phase,
+so that what is learned arrives early and cheaply. To start a session on the work, point it at
+[START.md](START.md).
 
 1. **The whole pipeline on one template.** `SimpleAsset` from the ledger-model documentation, 25
    lines of Daml: hand-written target, comparison with the engine, first proofs, first generator,
@@ -119,8 +121,11 @@ new difficulty per phase, so that what is learned arrives early and cheaply:
 
 ## Files
 
-- [plan.md](plan.md): what to take along from this repository, the steps phase by phase with what
-  each one teaches and decides, and a brief to start an agent on phase 1.
+- [START.md](START.md): the entry point for a session that takes up the work: the long-term
+  goal, what to read, where to begin.
+- [plan.md](plan.md): what to take along from this repository, and the steps phase by phase with
+  what each one teaches and decides.
+- [AGENTS.template.md](AGENTS.template.md): the rules of engagement for the new repository.
 - [background.md](background.md): options, facts and sources for each point above, and what was
   not verified.
 - [poc/VcgenPoc.lean](poc/VcgenPoc.lean): the failure monad, a recursive function without a

@@ -1459,3 +1459,20 @@ Small nit: the 'Sidequest.' prefix in the verso proofs is confusing for readers.
   ones. `SpliceLean/Sidequest/` is identical to the branch before the
   rebase. The note in the entry above about the detailed model staying on a
   branch no longer applies: `plan.md` now names the file.
+
+### 2026-12-13: an entry point, the long-term goal, and a setup phase (REVIEW POINT)
+
+- **Asked (maintainer).** A single entry point to point a new session at; the
+  long-term goal stated clearly enough that an agent works towards it; a
+  setup phase for the repository with a minimal set of rules of engagement.
+- **Done.** In `docs/lf-embedding/`:
+  - `START.md`: the entry point. The long-term goal and what reaching it
+    means, the two questions to judge decisions by, what exists, what to do
+    next, how to report.
+  - `AGENTS.template.md`: the rules for the new repository (the loop, who
+    owns what, definitions and proofs, the ledger model's assumptions, the
+    gate, the journal, when to stop), to be installed as its `AGENTS.md`.
+  - `plan.md`: a new phase 0 (contents, rules, tools, gate); the working
+    rules and the phase 1 brief moved to the two files above.
+  - `README.md` here and at the top level link to `START.md`.
+- **Awaiting review:** `START.md` and the rules template.
