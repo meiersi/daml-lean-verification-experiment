@@ -109,8 +109,8 @@ def spendAll (i : Settlement) (f : Settlement × Party × Instrument → Decimal
 /-- Core steps of the registry administered by `admin`, taken by the party
 in the middle.
 Model: the ownership model of the sidequest -/
-inductive CoreStep (admin : Party) : State → Party → State → Prop
-  /-- Anybody mints `a` of `k.2` for party `k.1`. -/
+inductive MintBurnStep (admin : Party) : State → Party → State → Prop
+  /-- Owner mints `a` of `k.2` for party `k.1`. -/
   | mint (s : State) (p : Party) (k : Party × Instrument) (a : Decimal) (ha : 0 ≤ a) :
       CoreStep admin s p { s with balance := credit s.balance k a }
   /-- Party `p` burns `a` of its holdings of `i`. -/
@@ -131,7 +131,9 @@ inductive PreapprovalStep (admin : Party) : State → Party → State → Prop
   | preapprove (s : State) (r : Party) (i : Instrument) :
       PreapprovalStep admin s r
         { s with preapproved := fun k => if k = (r, i) then true else s.preapproved k }
-  /-- The receiver or the admin cancels `r`'s preapproval of `i`. -/
+  /-- The receiver or the admin cancels `r`'s preapproval of `i`.
+  Amulet will need a preapproval maintainer that is also allowed to cancel the preapproval.
+  -/
   | cancel (s : State) (p r : Party) (i : Instrument) (hp : p = admin ∨ p = r) :
       PreapprovalStep admin s p
         { s with preapproved := fun k => if k = (r, i) then false else s.preapproved k }
@@ -139,6 +141,10 @@ inductive PreapprovalStep (admin : Party) : State → Party → State → Prop
   | transfer (s : State) (o r : Party) (i : Instrument) (a : Decimal) (ha : 0 ≤ a)
       (hpre : s.preapproved (r, i) = true) (hle : a ≤ s.balance (o, i)) :
       PreapprovalStep admin s o { s with balance := moveAll s.balance [⟨o, r, i, a⟩] }
+/-- This representation as a list of transfer legs is very valuable.
+Let's consider how to add the transfers that happened also as a lable to the transition.
+-/
+
 
 /-! ## Transfer offers -/
 
@@ -162,7 +168,7 @@ inductive OfferStep (admin : Party) : State → Party → State → Prop
 
 /-- Fixed settlement steps.
 Model: the ownership model of the sidequest -/
-inductive FixedStep (admin : Party) : State → Party → State → Prop
+inductive FixedAllocationStep (admin : Party) : State → Party → State → Prop
   /-- The sender of leg `l` allocates it to settlement `i`. -/
   | allocate (s : State) (i : Settlement) (l : Leg) (ha : 0 ≤ l.amount) :
       FixedStep admin s l.sender { s with allocations := (i, l) :: s.allocations }
@@ -183,7 +189,7 @@ inductive FixedStep (admin : Party) : State → Party → State → Prop
 
 /-- Iterated settlement steps.
 Model: the ownership model of the sidequest -/
-inductive IteratedStep (admin : Party) : State → Party → State → Prop
+inductive IteratedAllocationStep (admin : Party) : State → Party → State → Prop
   /-- Owner `o` funds settlement `i` with `a` of `j`. -/
   | fund (s : State) (o : Party) (i : Settlement) (j : Instrument) (a : Decimal) (ha : 0 ≤ a) :
       IteratedStep admin s o { s with funding := credit s.funding (i, o, j) a }
@@ -193,7 +199,15 @@ inductive IteratedStep (admin : Party) : State → Party → State → Prop
       (a : Decimal) (ha : 0 ≤ a) (hle : a ≤ s.funding (i, o, j)) :
       IteratedStep admin s p { s with funding := credit s.funding (i, o, j) (-a) }
   /-- An executor of settlement `i` moves the legs `ls`, each from its
-  sender's funding of `i`, together. -/
+  sender's funding of `i`, together.
+
+AFAIS,  The settlement steps of fixed and iterated allocations must happen together ,
+as they can be mixed in a batch settlement.
+
+What we should distinguish is the call to a v1 settlement which can only move
+exactly one leg that was approved by the sender.
+
+  -/
   | settle (s : State) (p : Party) (i : Settlement) (hp : p ∈ i.executors)
       (ls : List Leg) (ha : ∀ l ∈ ls, 0 ≤ l.amount)
       (hfund : ∀ k, 0 ≤ spendAll i s.funding ls k)
@@ -204,6 +218,9 @@ inductive IteratedStep (admin : Party) : State → Party → State → Prop
 /-! ## The model -/
 
 /-- A step of the model: a core step or a step of one mechanism.
+
+Question: how is the balance of the core model connected to the steps of the mechanisms?
+
 Model: the ownership model of the sidequest -/
 inductive Step (admin : Party) (s : State) (p : Party) (s' : State) : Prop
   | core (h : CoreStep admin s p s')
