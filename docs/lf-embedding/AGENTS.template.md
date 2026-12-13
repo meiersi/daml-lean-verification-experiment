@@ -1,6 +1,6 @@
 # Working in this repository
 
-Copy this file to the new repository as `AGENTS.md` in phase 0 and adapt the marked places. It
+Copy this file to the new repository as `AGENTS.md` in phase 0 and fill in the bracketed names. It
 is deliberately short: add a rule only when its absence has caused a problem, and say which.
 
 ## Purpose
@@ -40,6 +40,17 @@ properties shared across token registries. `docs/lf-embedding/START.md` states t
 - Test before proving. A translation is compared with the Daml engine on the example's scripts
   before anything is proved about it.
 
+## Semantics
+
+- **Canton's Daml-LF engine is the reference** for what Daml code does: `community/daml-lf` in
+  the Canton repository, at the pinned version. When the behaviour of a builtin, a conversion or
+  an `Update` is in doubt, read the engine and cite file and line next to the Lean definition;
+  where it can be run, run it.
+- The Daml-LF specification lags behind LF 2.x. Use it and the ledger-model documentation for
+  structure and vocabulary, not as the authority.
+- `LedgerModel` is the declarative ledger model. Its definitions are the maintainer's; if a
+  reachable ledger is not valid by them, report which side is wrong and why.
+
 ## The ledger model's assumptions
 
 Wherever the Lean ledger model is simpler than Canton (amounts, time, contract ids, privacy,
@@ -61,8 +72,8 @@ not there should be able to pick up the work from the last three.
 
 ## Git
 
-[Adapt to the host setup: branch naming, who pushes, sign-off.] Commit messages say what changed
-and why in one line. Do not rewrite history that has been handed over.
+The workspace's instructions govern branches, identity, sign-off and how work is handed back;
+they are not repeated here. Commit messages say what changed and why in one line.
 
 ## When to stop and ask
 

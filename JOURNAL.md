@@ -1476,3 +1476,29 @@ Small nit: the 'Sidequest.' prefix in the verso proofs is confusing for readers.
     rules and the phase 1 brief moved to the two files above.
   - `README.md` here and at the top level link to `START.md`.
 - **Awaiting review:** `START.md` and the rules template.
+
+### 2026-12-13: repository name, the engine as reference, and the ledger-model check (REVIEW POINT)
+
+- **Asked (maintainer).** The agent chooses the new repository's name, for
+  the long-term goal, and runs in the same multi-repository workspace. Add a
+  consistency check: the reachability definition yields ledgers that are
+  well-formed by the ledger model, for which the Lean model in the
+  `dar-distribution-design` repository should serve; check its suitability.
+  The engine in Canton is the guide for semantics, the LF reference an
+  inspiration.
+- **Suitability.** Suitable. `lean/LedgerModel/Basis` and `Validation`
+  (about 1,400 lines, Lean 4.36, no `sorry`) formalise the detailed ledger
+  model: untyped `Value`s, nodes as Canton records them, commits with
+  several requesters, validity for a set of parties, and an inductive
+  validity proved equivalent, which is the natural proof target. To adjust:
+  well-formedness compares template ids and arguments exactly, which
+  upgrades break (phase 3). To add: decidable equality on `Value`. The
+  repository is private and has no licence.
+- **Done.** In `docs/lf-embedding/`: `plan.md` has the naming step 0.1, the
+  ledger model among the things to take along, a new step 1.4 (every
+  reachable ledger is valid; later steps renumbered), transactions
+  represented with `LedgerModel`'s types from step 1.2, and the adjusted
+  well-formedness in step 3.3. The engine is named as the reference in the
+  plan, `START.md`, the rules template and README point 8;
+  `background.md` has a new section 7 on both checks.
+- **Awaiting review:** step 1.4 and the suitability assessment.

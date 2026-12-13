@@ -588,7 +588,43 @@ Proof checks the code against the spec; these check the spec.
 What is not known is how stable effect summaries are under real code changes, and how large they
 get for Amulet's choices (fees, rewards, expiry). Phase 2 of the plan compares A, C and D on the same choices.
 
-## 7. Steps
+## 7. What keeps the model honest
+
+A proof is about the Lean model. Two things tie the model to Canton, and they are independent of
+each other.
+
+**The engine.** The Daml-LF engine in Canton (`community/daml-lf`: Speedy, the value translator,
+the transaction builder) defines what Daml code does. The specification in the same directory is
+still titled "Daml-LF 1 specification" and lacks parts of LF 2.x (section 3), so it can inspire
+but not decide. In practice:
+
+- each hand-written builtin and each rule of the Lean ledger model cites the engine code it
+  follows, at a pinned Canton version;
+- the same scripts run through the engine and through the Lean model, and the transactions are
+  compared node by node (differential testing, as Cedar does).
+
+**The declarative ledger model.** The Canton documentation defines when a ledger is valid:
+consistent, conformant to the contract model, well-authorized. A Lean formalisation of it exists
+(`lean/LedgerModel` in the `dar-distribution-design` repository). The Lean ledger model of this
+work is operational: it executes commands and so defines which ledgers are reachable. The check
+is one theorem, proved once for any contract code: every reachable ledger is valid.
+
+Is that formalisation suitable? Yes, with two adjustments.
+
+| | |
+|---|---|
+| Fits | Its `Value` is the untyped Daml-LF value that section 3 keeps in the ledger state. Its nodes follow Canton's and record signatories and arguments, which is what a comparison with the engine needs too. Commits have several requesters and several root actions. Validity can be stated for a set of honest parties. The contract model is any set of actions, so "the actions the generated code can produce" is one. A second, inductive definition of validity walks the ledger with a state of active contracts and is proved equivalent; it is close to an operational model and the natural proof target. No `sorry`, no dependencies. |
+| Missing, harmless at first | Ledger time, contract keys, rollback nodes, privacy. |
+| To adjust | Well-formedness asks all nodes on a contract to agree on its template id and argument. With upgrades they name different package versions; the definition has to compare by package name and by the value in normal form (phase 3). Its comment already notes this. |
+| To add | `Value` has no decidable equality, and an executable model needs one, as does generic equality (section 2). It has to be written by hand. |
+| Practical | The repository is private and has no licence; its increments on vetting and app instances are a different topic, of which the vetting state is worth reading for phase 3. Lean 4.36. |
+
+What the theorem buys: the authorization and activeness rules of the Lean model are checked
+against a definition written independently, for another purpose, from the documentation. A
+mistake in either shows up as a ledger that one accepts and the other does not. What it does not
+buy: anything about the Daml code's behaviour, which only the engine comparison covers.
+
+## 8. Steps
 
 [plan.md](plan.md) orders the work into phases, from a model of one template to Amulet. The
 measurements this document refers to are made there: the comparison of spec formulations in phase

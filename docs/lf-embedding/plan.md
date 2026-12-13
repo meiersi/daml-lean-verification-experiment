@@ -17,6 +17,14 @@ with what the earlier ones teach.
   want, prove something with it, and only then make the generator produce it.
 - **The generator covers what the current example needs, and nothing else.** When it meets an LF
   construct it does not know, it stops with a clear error. Do not translate ahead.
+- **The engine is the reference for semantics.** What a Daml program does is what Canton's
+  Daml-LF engine does with it (`community/daml-lf` in the Canton repository, at the version
+  Splice deploys). Read its source when in doubt, cite file and line, and settle disagreements
+  by running it. The Daml-LF specification has not kept up with LF 2.x; use it, and the
+  ledger-model documentation, as inspiration and for vocabulary.
+- **Two independent checks on the Lean ledger model.** Against the engine, by running the same
+  scripts through both (step 1.3). Against the declarative ledger model, by proving that every
+  ledger the Lean model can reach is valid in its sense (step 1.4).
 - **Every step ends with something that runs** and a short journal entry: what was done, what
   was learned, what should change in the recommendation.
 
@@ -27,9 +35,10 @@ tokens, with proofs, and two abstract models. They taught what this recommendati
 recommendation departs from most of what they did. An engineer or an agent who starts inside this
 repository will imitate what is there. So:
 
-**Do the work in a fresh repository** (or, second best, a new top-level directory with its own
-Lake package and its own agent instructions, and the root `AGENTS.md` reduced to a pointer). Take
-along only what the table marks.
+**Do the work in a fresh repository.** The agent proposes its name, chosen for the long-term goal
+in [START.md](START.md) and not for the first phases or for this plan; the maintainer creates it
+and shares it into the workspace, where it sits next to the other repositories under `repos/`.
+Take along only what the table marks.
 
 | In this repository | Status | Use it |
 |---|---|---|
@@ -37,6 +46,7 @@ along only what the table marks.
 | `SpliceLean/Sidequest/SupplyModel.lean` | proposed; revised over several reviews; five registries refine it by *informal* proof (`docs/supply-refinement/`); nothing is proved against code | **Take along**, as a given statement (below). |
 | `SpliceLean/Sidequest/OwnershipModel.lean`, the high-level ownership model | proposed on 2026-12-13 and revised that day; its last revision awaits review; no refinement, formal or informal, has been attempted | **Take along**, as a given statement that is likely to change. |
 | `SpliceLean/Sidequest/DetailedOwnershipModel.lean`, the detailed ownership model | a draft, not agreed, not aligned with the high-level model | Leave it. |
+| `LedgerModel/Basis` and `LedgerModel/Validation` in the repository `dar-distribution-design`, directory `lean/` | a Lean formalisation of the detailed ledger model of the Canton documentation: values, nodes, actions, commits, ledgers; consistency, conformance, authorization and validity; and a second, inductive definition of validity proved equivalent. About 1,400 lines, Lean 4.36, no `sorry`. Private repository, no licence yet | **Take along** (the maintainer owns it). Use its types for transactions, and its validity as a check (step 1.4). Leave `PartyVetting/` and `AppInstances/` there; read `PartyVetting/` in phase 3. |
 | `docs/supply-refinement/` | informal proofs, some chapters awaiting review | Read for phase 5: it shows what the abstraction functions of real registries look like. Not needed before. |
 | `DEVIATIONS.md` | complete for the hand-written mirror | Use as a **checklist**: the new ledger model has to take a position on each entry (amounts, time, contract ids, privacy, vetting, requesters). Do not copy the positions. |
 | `SpliceLean/Ledger*.lean` | works; hand-written `Update` type, typed state, one requester, one command, closed package set | Read once for the authorization rules and for the idea of an effect (`Effect`, `Lawful`). **Do not port it**: the recommendation changes its foundations. |
@@ -76,10 +86,11 @@ to prove. Keep it minimal; every later phase adds to the gate what it needs.
 
 | Step | Do | Done when |
 |---|---|---|
-| 0.1 Contents | In the new repository: copy `docs/lf-embedding/`, and the two model files with the small prelude they import, into a Lake package with the Lean toolchain of `poc/`. Record where each file came from (repository and commit). | `lake build` builds the two models. |
-| 0.2 Rules | Install [AGENTS.template.md](AGENTS.template.md) as `AGENTS.md`, adapted to the host setup. Start `JOURNAL.md`, `ASSUMPTIONS.md` (empty) and the proof-debt file (empty). | A new session that reads only `AGENTS.md` and `START.md` knows what to do next. |
-| 0.3 Tools | Check that Lean, `dpm` and the Daml SDK work: build the `poc/`, and build and test an empty Daml package. | Both run; missing tools are reported, not worked around. |
-| 0.4 Gate | Write `scripts/check.sh` with what exists so far: the Lean build without warnings, a check that `sorry` occurs only where the proof-debt file lists it, the Daml build and tests. Run it in CI if the host offers one. | The gate passes on the repository as it is, and fails when a `sorry` is added to a definition. |
+| 0.1 Name | Propose a name and a one-line description for the repository, from the long-term goal. Ask the maintainer to create it and share it into the workspace. | The repository is under `repos/`. |
+| 0.2 Contents | Copy in: `docs/lf-embedding/`; the two model files with the small prelude they import; `LedgerModel/Basis` and `LedgerModel/Validation`. One Lake package, one Lean toolchain (4.36 or later, as the ledger model needs; `poc/` was written for 4.35 and may need small changes). Record where each file came from (repository and commit). Pin the Canton version that Splice deploys and note where its engine source is checked out for reading. | `lake build` builds the models and the ledger model. |
+| 0.3 Rules | Install [AGENTS.template.md](AGENTS.template.md) as `AGENTS.md`, adapted to the host setup. Start `JOURNAL.md`, `ASSUMPTIONS.md` (empty) and the proof-debt file (empty). | A new session that reads only `AGENTS.md` and `START.md` knows what to do next. |
+| 0.4 Tools | Check that Lean, `dpm` and the Daml SDK work: build the `poc/`, and build and test an empty Daml package. | Both run; missing tools are reported, not worked around. |
+| 0.5 Gate | Write `scripts/check.sh` with what exists so far: the Lean build without warnings, a check that `sorry` occurs only where the proof-debt file lists it, the Daml build and tests. Run it in CI if the host offers one. | The gate passes on the repository as it is, and fails when a `sorry` is added to a definition. |
 
 Review point: the adapted `AGENTS.md` and the layout of the repository.
 
@@ -90,14 +101,16 @@ Goal: one template goes through every stage, from DAR to a proved property check
 | Step | Do | Done when | Teaches |
 |---|---|---|---|
 | 1.1 Look at the LF | Build the DAR. Read its LF (`damlc inspect`) next to the Daml until every line is understood. | You can explain each LF definition, including the ones the compiler added. | What the generator's input really looks like. |
-| 1.2 Write the target by hand | Write the Lean the generator should produce for `SimpleAsset`: the types, the two choices, in the failure monad and the `Update` stack. Write the few builtins it needs and a new ledger model with a *typed* state, following the ledger-model documentation; go through `DEVIATIONS.md` as a checklist and record each position taken. | It builds, and a Lean test runs a transfer. | The shape of generated code; whether the monad and the stack are pleasant to use. |
-| 1.3 Compare with the engine | Run the Daml Script scenarios in the Lean model too. Compare the transactions and the failures by hand. | The same scenarios succeed and fail in both. | Whether the ledger model is right; what a differential test needs. |
-| 1.4 First proofs | State and prove the effect summaries of `Transfer` and `Present` with `vcgen`. Then prove that `SimpleAsset` refines the supply model and the ownership model, with every asset counting 1 and the issuer as admin. Propose the abstraction functions first and wait for review. | Both refinements are proved without `sorry`, or a mismatch with a model is reported with its example. | Whether effect summaries and `vcgen` work as recommended; the first test of the two models against code. |
-| 1.5 Generator, first version | Make the generator produce the file of step 1.2 from the DAR. | Its output equals the hand-written file up to formatting, and the proofs of 1.4 pass on it unchanged. | How to read LF; what has to be recovered (names, classes, locations). |
-| 1.6 The loop | Add to CI: regenerate and compare, the lock file, the list of open proofs, the pinned statements. Then change the Daml (add a choice), regenerate, and repair. | A Daml change shows up as a small Lean diff, and CI names the proofs to repair. | What a change costs; whether the generated Lean is stable. |
+| 1.2 Write the target by hand | Write the Lean the generator should produce for `SimpleAsset`: the types, the two choices, in the failure monad and the `Update` stack. Write the few builtins it needs and a new, executable ledger model with a *typed* state. A run produces a `LedgerModel.Ledger`: use that library's nodes, actions, commits and values, so `encode` to `Value` is needed from the start. Follow the engine for behaviour; go through `DEVIATIONS.md` as a checklist and record each position taken. | It builds, and a Lean test runs a transfer. | The shape of generated code; whether the monad and the stack are pleasant to use. |
+| 1.3 Compare with the engine | Run the Daml Script scenarios in the Lean model too. Compare the transactions, node by node, and the failures, by hand. | The same scenarios succeed and fail in both, with the same transactions. | Whether the Lean ledger model does what the engine does; what a differential test needs. |
+| 1.4 Valid ledgers | Prove, once and for any contract code: every ledger the Lean ledger model can reach is valid in the sense of `LedgerModel` (consistent, well-authorized, well-formed, and conformant to the contract model that the code induces). The inductive definition of validity is the convenient target. | The theorem is proved without `sorry`, or the mismatch is reported with the run that shows it. | Whether the operational model and the declarative ledger model agree; which side is wrong where they do not. |
+| 1.5 First proofs | State and prove the effect summaries of `Transfer` and `Present` with `vcgen`. Then prove that `SimpleAsset` refines the supply model and the ownership model, with every asset counting 1 and the issuer as admin. Propose the abstraction functions first and wait for review. | Both refinements are proved without `sorry`, or a mismatch with a model is reported with its example. | Whether effect summaries and `vcgen` work as recommended; the first test of the two models against code. |
+| 1.6 Generator, first version | Make the generator produce the file of step 1.2 from the DAR. | Its output equals the hand-written file up to formatting, and the proofs of 1.5 pass on it unchanged. | How to read LF; what has to be recovered (names, classes, locations). |
+| 1.7 The loop | Add to CI: regenerate and compare, the lock file, the list of open proofs, the pinned statements. Then change the Daml (add a choice), regenerate, and repair. | A Daml change shows up as a small Lean diff, and CI names the proofs to repair. | What a change costs; whether the generated Lean is stable. |
 
-Review points: the abstraction functions (in 1.4, before proving); at the end, the generated
-Lean and what phase 1 taught, including any finding about the models.
+Review points: the positions taken on the ledger model's assumptions (after 1.2); the abstraction
+functions (in 1.5, before proving); at the end, the generated Lean and what phase 1 taught,
+including any finding about the two models or the ledger model.
 
 ## Phase 2: more of the language, on `SimpleDvP`
 
@@ -123,7 +136,7 @@ is one version of each package.
 |---|---|---|
 | 3.1 Make the upgrade | Release `SimpleAsset` as v1. Make v2: a new `Optional` field and a new choice that sets it. Check it with the upgrade checker; run a script in which v1 and v2 code use each other's contracts. | You have seen an upgrade, a downgrade, and a downgrade that fails. |
 | 3.2 Freeze | Write the `freeze` script and freeze v1 (background, section 3, "File layout"). | v1 and the working copy build side by side. |
-| 3.3 Untyped state | Change the ledger model: contracts are stored as untyped values, and `Reachable` takes the set of vetted versions. Generate `encode` and `decode`. | The proofs of phases 1 and 2 pass again, through the lifting theorem. |
+| 3.3 Untyped state | Change the ledger model: contracts are stored as untyped values, and `Reachable` takes the set of vetted versions (`LedgerModel/PartyVetting` shows one way to model vetting). Generate `decode`. Re-prove step 1.4: `LedgerModel`'s well-formedness asks nodes on a contract to agree on its template id and argument, which upgrades break as stated; propose the adjusted definition to the maintainer. | The proofs of phases 1 and 2 pass again, through the lifting theorem, and reachable ledgers are valid under the adjusted definition. |
 | 3.4 The typed view | Generate `upcast` and its lemmas. Prove that every reachable contract decodes at v2. | The theorem is proved for the two versions. |
 | 3.5 Properties across versions | Prove the two compatibility obligations, and from them the refinements of phase 1 for a ledger on which v1 and v2 are both vetted. | The same refinement statements as in phase 1 hold, now over v2's templates. |
 
@@ -160,8 +173,10 @@ to be told. For example:
 
 ```
 Read docs/lf-embedding/START.md and take up the work where it stands.
-The new repository is at <path>.
 ```
+
+The first session proposes the repository's name and stops for it to be created; later sessions
+find their place from its journal.
 
 One session per step, or per phase for the short ones. Each phase has an explicit scope; what is
 out of scope in phase 1 is `SimpleDvP`, upgrades, an untyped ledger state, standard-library
@@ -173,7 +188,7 @@ functions that `SimpleAsset` does not use, and any generality in the generator b
 | After phase | Decided |
 |---|---|
 | 0 | The rules of engagement and the layout of the repository. |
-| 1 | Is the pipeline workable at all; the shape of generated code. |
+| 1 | Is the pipeline workable at all; the shape of generated code; whether the Lean ledger model agrees with the engine and with the declarative ledger model. |
 | 2 | The spec formulation; how type classes are translated. |
 | 3 | The ledger model; the layout of versions. |
 | 4 | Whether to generate from LF or from GHC Core; whether the approach scales to Amulet. |

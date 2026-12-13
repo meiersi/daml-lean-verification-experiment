@@ -41,6 +41,8 @@ now? When the two pull apart, take the small step and write down what it leaves 
 | [AGENTS.template.md](AGENTS.template.md) | The rules of engagement for the new repository, to be installed in phase 0. |
 | [poc/VcgenPoc.lean](poc/VcgenPoc.lean) | A toy that shows the failure monad and `vcgen` working. |
 | `SpliceLean/Sidequest/SupplyModel.lean`, `OwnershipModel.lean` | The two abstract models, the property statements to prove refinements of. Proposals; the ownership model is days old. |
+| `lean/LedgerModel/` in the repository `dar-distribution-design` | A Lean formalisation of the ledger model of the Canton documentation. Its types describe transactions; its notion of a valid ledger is a check on ours. |
+| Canton's Daml-LF engine, `community/daml-lf` in the Canton repository | The reference for what Daml code does. |
 
 The rest of the repository this file sits in is an earlier experiment with a different approach
 (a mirror of the Daml written by hand). It will mislead you if you browse it. `plan.md` has a
@@ -57,8 +59,11 @@ table of the few parts worth a look, and why.
 4. Stop at every review point, and whenever a step's "done when" cannot be met. Say what you
    found; do not work around it.
 
-For phase 0 you need a place for the new repository. If you were not given one, ask for it;
-that is the only thing to ask before starting.
+You work in a workspace with several repositories under `repos/`; its own instructions govern
+git and how work is handed back. The work gets a repository of its own. If there is none yet,
+phase 0 starts with proposing its name: choose it for the long-term goal above, not for the first
+phases, and ask the maintainer to create and share it. That is the only thing to ask before
+starting.
 
 ## How to report
 
