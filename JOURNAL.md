@@ -1502,3 +1502,41 @@ Small nit: the 'Sidequest.' prefix in the verso proofs is confusing for readers.
   plan, `START.md`, the rules template and README point 8;
   `background.md` has a new section 7 on both checks.
 - **Awaiting review:** step 1.4 and the suitability assessment.
+
+### 2026-12-13: last pass over the embedding plan before the work starts (REVIEW POINT)
+
+- **Asked (maintainer).** One last pass to maximise the success of the new
+  work. Decisions: the ownership model is agreed as of `0ba14e7`; the new
+  repository is Apache 2.0 and may hold a copy of the ledger model; setting
+  up a JDK, Lean and `dpm` is part of the setup steps, and the agent asks
+  and waits for permission before downloading a release; the Canton
+  reference is `canton-private` at
+  `3965e3f44d0824832b364c99774114b6ce7ef3ed`; the generator is built on a
+  branch of the `daml` repository, from its most recent upstream `main`.
+- **Input.** A cold read of `docs/lf-embedding/` by a fresh session, asked
+  where it would get stuck. Main findings: "refines" was nowhere defined; no
+  way was named to get the engine's transactions for step 1.3; the typed
+  ledger state of phase 1 was to be thrown away in phase 3; several "done
+  when" criteria could not be checked; text and links that break once the
+  documents are copied.
+- **Done.**
+  - `SpliceLean/Sidequest/Refinement.lean` (new, a proposal): transition
+    systems whose steps carry the acting parties, reachability, and
+    `Refines` as a forward simulation through an abstraction function, with
+    the supply and ownership models as systems. Two open points are TODOs
+    in the file: whether the acting parties are a commit's requesters when
+    authority is delegated through a contract, and that the supply model's
+    single actor is taken to be any one of them.
+  - `plan.md`: where each part lives (new repository, damlc branch, Canton
+    pin); `Refinement.lean` and the prelude on the take-along list; a
+    section on which reviews block; phase 0 with tool setup, the PoC on the
+    new Lean, and two spikes (build damlc from source; obtain the engine's
+    transactions); phase 1 with an untyped state from the start, the ledger
+    model as a step of its own, and the validity theorem after the first
+    proofs with a limit of three sessions; phase 3 only adds versions.
+  - `START.md`, `README.md`, `AGENTS.template.md`, `background.md`: the
+    same decisions; the goal stated once, in `START.md`; reading list
+    extended; references that survive being copied.
+- **Not done.** The Daml half of this repository's gate was not run (`dpm`
+  is not on the path); the change touches no Daml.
+- **Awaiting review:** `Refinement.lean`, and the plan as it now stands.

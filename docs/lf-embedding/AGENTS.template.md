@@ -5,8 +5,7 @@ is deliberately short: add a rule only when its absence has caused a problem, an
 
 ## Purpose
 
-This repository works towards Lean proofs that are maintained side by side with Daml code, for
-properties shared across token registries. `docs/lf-embedding/START.md` states the goal;
+`docs/lf-embedding/START.md` states the goal this repository works towards;
 `docs/lf-embedding/plan.md` has the steps. Read `START.md` at the start of every session.
 
 ## The loop
@@ -16,17 +15,20 @@ properties shared across token registries. `docs/lf-embedding/START.md` states t
    what the current example needs; anything else fails with a clear error.
 3. Run the gate (below).
 4. Add a journal entry and commit. One step, or one coherent part of it, per commit.
-5. At a review point, stop and report.
+5. Report at every review point; stop at the blocking ones (`plan.md`, "Reviews").
 
 ## Who owns what
 
-- **The maintainer owns the property statements**: the abstract models, and every invariant,
-  abstraction function and refinement statement. Propose them with all the definitions they
-  depend on, then wait. Never edit an agreed statement to make a proof go through.
+- **The maintainer owns the property statements**: the abstract models, the definition of
+  refinement, and every invariant, abstraction function and refinement statement. Propose them with
+  all the definitions they depend on, then wait. Never edit an agreed statement to make a proof go
+  through.
 - **A statement that turns out false is a result.** Show the counterexample and stop. The same
   holds when a model cannot express what the code does, or permits what it should not.
 - **Generated files are never edited by hand.** Change the generator, or report the problem.
 - **Agents own** the generator, the libraries, the intermediate specs and the proofs.
+- **The generator lives in damlc**, on a branch of the `daml` repository. Its output is checked
+  in here; the gate regenerates and compares.
 - `docs/lf-embedding/` is the maintainer's. Propose changes to it in the journal and the report.
 
 ## Definitions and proofs
@@ -34,7 +36,7 @@ properties shared across token registries. `docs/lf-embedding/START.md` states t
 - No `sorry` in a definition, ever. No stubs and no plausible-looking placeholders.
 - `sorry` in a proof is allowed only for a property that has been stated and is being worked
   on, and each one is listed in [the proof-debt file].
-- No new axioms. The gate checks the axioms the agreed theorems depend on.
+- No new axioms. Once there are agreed theorems, the gate checks the axioms they depend on.
 - Every property comes with an executable run showing it is not vacuous: the model can take the
   steps the property talks about.
 - Test before proving. A translation is compared with the Daml engine on the example's scripts
@@ -43,9 +45,9 @@ properties shared across token registries. `docs/lf-embedding/START.md` states t
 ## Semantics
 
 - **Canton's Daml-LF engine is the reference** for what Daml code does: `community/daml-lf` in
-  the Canton repository, at the pinned version. When the behaviour of a builtin, a conversion or
-  an `Update` is in doubt, read the engine and cite file and line next to the Lean definition;
-  where it can be run, run it.
+  `canton-private`, at commit `3965e3f44d0824832b364c99774114b6ce7ef3ed`. When the behaviour of a
+  builtin, a conversion or an `Update` is in doubt, read the engine and cite file and line next to
+  the Lean definition; where it can be run, run it.
 - The Daml-LF specification lags behind LF 2.x. Use it and the ledger-model documentation for
   structure and vocabulary, not as the authority.
 - `LedgerModel` is the declarative ledger model. Its definitions are the maintainer's; if a
@@ -59,10 +61,16 @@ makes the model reach more states or fewer, and what it does to each property pr
 
 ## The gate
 
-[`scripts/check.sh`] must pass before every commit: the Lean build without warnings other than
-the listed proof debt; the Lean tests; the Daml build and Daml Script tests; regeneration of the
-generated files with no difference. If a tool is missing, say so in the report; do not skip the
-step silently.
+[`scripts/check.sh`] must pass before every commit. From phase 0: the Lean build without
+warnings other than the listed proof debt; `sorry` only where [the proof-debt file] lists it;
+the Daml build and Daml Script tests. Added when they exist: the Lean tests; regeneration of the
+generated files with no difference; the axioms of the agreed theorems. If a tool is missing, say
+so in the report; do not skip the step silently.
+
+## Tools and downloads
+
+Ask, and wait for permission, before downloading a release of a tool (a Lean toolchain, a JDK,
+an SDK, a compiler). Write down how each tool was set up, so that the setup can be repeated.
 
 ## The journal
 
@@ -77,7 +85,8 @@ they are not repeated here. Commit messages say what changed and why in one line
 
 ## When to stop and ask
 
-- At every review point of the plan.
+- At every blocking review point of the plan.
+- Before a download (above).
 - When a step's "done when" cannot be met.
 - When the next step would need a decision these documents do not make.
 - Not for anything else: pick the simplest option, note it in the journal, and go on.

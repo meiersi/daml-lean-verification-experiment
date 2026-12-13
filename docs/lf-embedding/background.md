@@ -153,7 +153,8 @@ generating from L2 or L3 adds `convertModule` and the LF simplifier to what the 
 
 ### Where the generator lives
 
-- **In damlc** (recommended): a command that reads a DAR and writes Lean, in Haskell, on
+- **In damlc** (recommended, and where the plan builds it from phase 1, on a branch of the `daml`
+  repository): a command that reads a DAR and writes Lean, in Haskell, on
   the existing LF AST and decoder, reusing the data-dependencies reconstruction. `dpm build` can
   then emit the Lean next to the DAR, and the same code could later read L3 if needed.
 - *Next to the engine:* a Scala exporter beside `Ast.scala` that dumps the typed AST as JSON for a
@@ -599,7 +600,7 @@ still titled "Daml-LF 1 specification" and lacks parts of LF 2.x (section 3), so
 but not decide. In practice:
 
 - each hand-written builtin and each rule of the Lean ledger model cites the engine code it
-  follows, at a pinned Canton version;
+  follows, at a pinned Canton commit (the plan names it);
 - the same scripts run through the engine and through the Lean model, and the transactions are
   compared node by node (differential testing, as Cedar does).
 
@@ -617,7 +618,7 @@ Is that formalisation suitable? Yes, with two adjustments.
 | Missing, harmless at first | Ledger time, contract keys, rollback nodes, privacy. |
 | To adjust | Well-formedness asks all nodes on a contract to agree on its template id and argument. With upgrades they name different package versions; the definition has to compare by package name and by the value in normal form (phase 3). Its comment already notes this. |
 | To add | `Value` has no decidable equality, and an executable model needs one, as does generic equality (section 2). It has to be written by hand. |
-| Practical | The repository is private and has no licence; its increments on vetting and app instances are a different topic, of which the vetting state is worth reading for phase 3. Lean 4.36. |
+| Practical | The repository is private; its owner has agreed to copying `Basis` and `Validation` into the new, Apache-licensed repository. Its increments on vetting and app instances are a different topic, of which the vetting state is worth reading for phase 3. Lean 4.36. |
 
 What the theorem buys: the authorization and activeness rules of the Lean model are checked
 against a definition written independently, for another purpose, from the documentation. A
