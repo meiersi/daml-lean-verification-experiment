@@ -1165,3 +1165,49 @@ Small nit: the 'Sidequest.' prefix in the verso proofs is confusing for readers.
   the recommendation and the two models.
 - **Awaiting review:** the take-along table and the recommendation of a
   fresh repository.
+## 2026-12-13 - Sidequest: the ownership model, proposed (REVIEW POINT)
+
+- **Asked.** An ownership model patterned after the supply model: the
+  "owner controls outflows" lens of the 2026-11-10 entry.
+- **Done.** `SpliceLean/Sidequest/OwnershipModel.lean`, namespace
+  `Ownership`. State: `balance p` (all of `p`'s holdings, locked or not) and
+  `allowance o r` (what owner `o` agreed may move to receiver `r`). Steps:
+  `credit` (anybody, any party), `debit` (a party, its own balance), `grant`
+  (an owner, to a receiver), `drop` (anybody, part of an allowance),
+  `settle` (anybody, a list of legs within allowances), `seize` (the admin,
+  any balance). Plus `Reachable` and a non-vacuity `example`.
+- **What it is meant to make obvious.** In a step by `q`, a balance `p ≠ q`
+  falls only by `settle`, which spends `p`'s allowances and credits the
+  receivers `p` named, or by `seize`, if `q` is the admin.
+- **Decided, to confirm.**
+  1. *Inflows are free.* `credit` is open to anybody: who may create value is
+     the supply lens's question. The receiver is still protected for the
+     owner: `settle` credits exactly the named receiver, so a move to anyone
+     else would need that receiver's own `debit`.
+  2. *`seize`* is needed: Amulet's DSO expires dust holdings, locked or not
+     (`_refs/splice/daml/splice-amulet/daml/Splice/Amulet.daml` L173, L263),
+     and the DA registry's registrar force-transfers to itself
+     (`Holding_ForceTransfer`, `repos/da-registry`, `H/Holding.daml` L74).
+     A registry without such powers refines the model without `seize`.
+  3. *`settle` takes a list,* like `approve`: V2 allocations lock only an
+     account's net debit (`netAllocationCreditAmounts`,
+     `_refs/splice/token-standard/splice-token-standard-utils/daml/Splice/TokenStandard/Utils/Internal/Allocations.daml`
+     L174-L195), so a batch may be unsettleable leg by leg. Caps are stated
+     on the result: allowances and balances non-negative after all legs.
+  4. *No locks, no executors.* Locks restrict the owner, not outflows, so
+     the model lets an owner spend what it granted. An allowance fixes owner,
+     receiver and amount, not who settles it, nor deadlines.
+- **Open questions.**
+  1. *Conditional consent.* A DvP allocation consents to "send 10 to `r` if
+     the batch also pays me". The model's allowances are unconditional, so it
+     does not show settlement atomicity. Keep it so (simpler; atomicity is a
+     trade-level lens), or make allowances bundles of legs that settle
+     together (needs ids)?
+  2. *Who may `drop`?* Anybody, since dropping never lowers a balance. Or
+     split as in the supply model (owner, receiver, admin)?
+  3. *A stated property.* The sentence above as a Lean theorem over `Step`
+     (no proof obligation for refinements, just a reading aid)?
+- **Gate.** `scripts/check.sh --no-daml` green; `dpm test` still cannot run
+  here. No Daml changed.
+- **Awaiting review:** the model and the questions. Next, if agreed: the
+  informal refinement proofs, as for supply.
