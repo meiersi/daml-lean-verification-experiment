@@ -71,25 +71,33 @@ inductive Step (admin : Party) : State → Party → State → Prop
   /-- Anybody credits `a` to party `q`. -/
   | credit (s : State) (p q : Party) (a : Decimal) (ha : 0 ≤ a) :
       Step admin s p { s with balance := credit s.balance q a }
-  /-- Party `p` debits `a` from its own balance. -/
+  /-- Party `p` debits `a` from its own balance; e.g., for a burn or to transfer to another party.
+
+  Question: how would the refinement proof look for an amulet transfer that mints some coupons, transfers to multiple parties, and returns change to the owner?
+
+  -/
   | debit (s : State) (p : Party) (a : Decimal) (ha : 0 ≤ a) (hle : a ≤ s.balance p) :
       Step admin s p { s with balance := credit s.balance p (-a) }
-  /-- Owner `o` delegates control over `a` to the executors of `i`. -/
-  | delegate (s : State) (o : Party) (i : Settlement) (a : Decimal) (ha : 0 ≤ a) :
+  /-- Owner `o` allocates funds `a` to the executors of settlement `i`. -/
+  | allocate (s : State) (o : Party) (i : Settlement) (a : Decimal) (ha : 0 ≤ a) :
       Step admin s o { s with delegated := credit s.delegated (i, o) a }
   /-- An executor of `i` debits `a` from owner `o`, within what `o`
   delegated to `i`. -/
-  | spend (s : State) (p o : Party) (i : Settlement) (hp : p ∈ i.executors)
+  | settleAllocation (s : State) (p o : Party) (i : Settlement) (hp : p ∈ i.executors)
       (a : Decimal) (ha : 0 ≤ a) (hle : a ≤ s.delegated (i, o)) (hbal : a ≤ s.balance o) :
       Step admin s p { balance := credit s.balance o (-a),
                        delegated := credit s.delegated (i, o) (-a) }
   /-- The admin, the owner or an executor returns `a` of what `o` delegated
   to `i`. -/
-  | undelegate (s : State) (p o : Party) (i : Settlement)
+  | cancelAllocation (s : State) (p o : Party) (i : Settlement)
       (hp : p = admin ∨ p = o ∨ p ∈ i.executors)
       (a : Decimal) (ha : 0 ≤ a) (hle : a ≤ s.delegated (i, o)) :
       Step admin s p { s with delegated := credit s.delegated (i, o) (-a) }
-  /-- The admin debits `a` from party `q`'s balance. -/
+  /-- The admin debits `a` from party `q`'s balance.
+
+  Add qualification that whether seizure is allowed/used is visible in the refinement thoerem.
+
+  -/
   | seize (s : State) (q : Party) (a : Decimal) (ha : 0 ≤ a) (hle : a ≤ s.balance q) :
       Step admin s admin { s with balance := credit s.balance q (-a) }
 
