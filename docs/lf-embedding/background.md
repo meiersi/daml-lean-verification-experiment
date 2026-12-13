@@ -223,8 +223,9 @@ the things the upgrade PoC should measure.
 
 ### A version is released, and the next one upgrades it
 
-At release, the generated Lean of that version is frozen under a versioned namespace, like the
-DAR in `daml/dars/`, and the in-place copy continues as the next version. From then on several
+At release, that version's generated Lean, its summaries and their proofs are frozen under a
+versioned namespace, like the DAR in `daml/dars/`, and the in-place copy continues as the next
+version. From then on several
 versions of a package are vetted at once, and a contract created by one is read by another.
 
 **What the engine does** (`ValueTranslator.scala:186-234`). A contract is stored as an untyped
@@ -272,7 +273,8 @@ a `v2` contract whose new fields are `None` are the same stored value.
 - If the abstraction is *not* conservative (a new field changes what old contracts mean), the
   old versions' refinement is re-proved from their summaries, without reading their code again.
 - An old version's generated code and summaries are kept while it is vetted and dropped
-  afterwards; its contracts remain covered by the typed view.
+  afterwards; its contracts remain covered by the typed view. How they are kept is the next
+  subsection.
 - `ensure` is different: a contract created by `v` need not satisfy the `ensure` of `v+1`, and
   then `v+1` cannot fetch it. That is not a safety problem (the fetch fails) but a contract can
   get stuck; "every reachable contract satisfies the newest `ensure`" is an invariant worth
@@ -295,6 +297,81 @@ a `v2` contract whose new fields are `None` are the same stored value.
   (the package preference), as opposed to a statically bound exercise in Daml code.
 - Proof effort for the induction in step 3 when templates nest upgraded types inside lists and
   maps.
+
+### File layout, and what is frozen at a release
+
+Two layout questions are open above: how the hand-owned files are organised next to the generated
+ones, and how a released version's files are kept.
+
+**What has which lifetime.**
+
+| Files | Per version? | Owner |
+|---|---|---|
+| Generated code and codecs, one module per Daml module | yes | generator |
+| Function specs and choice effect summaries, with proofs | yes: they are about that version's code and types | agents |
+| `upcast` and its lemmas, from the previous version | yes | generator |
+| Abstract machines (the supply model) | no, shared across registries | people |
+| Invariants, abstraction functions, refinement statements, over the newest templates | no, written once and evolved in place | people |
+| Refinement proofs, one per vetted version, and the compatibility proofs | no, but they import every vetted version | agents |
+
+Dependencies run one way: a version's generated code and summaries import only the builtin
+library and the versions of the packages it depends on. The properties import the newest version;
+the refinement proofs import everything. So a version's files are self-contained and can be frozen.
+
+**Options for granularity of the per-version files.**
+
+- *Mirror the Daml modules* (recommended): `Gen/Splice/Amulet.lean` is generated and
+  `Summary/Splice/Amulet.lean` holds the specs and summaries for that module, statement and proof
+  together. Easy to find, and a Daml change touches the matching file.
+- *One file per choice.* Better for parallel agents and rebuild times; use it for the few large
+  modules (`AmuletRules`).
+- *Statements and proofs in separate files*, the statement as a `def … : Prop` and the proof as
+  a theorem of it. Worth it only where people own the statement: the properties, invariants and
+  abstraction functions. Then code ownership rules can protect the statement files, and agents
+  edit only proofs. For summaries it doubles the files for no review benefit.
+
+**Options for keeping a released version.**
+
+| | A. Copy at release | B. Version in the path from the start | C. Git tag and Lake dependency | D. Regenerate from the released DAR |
+|---|---|---|---|---|
+| How | the working copy lives at a fixed path (`Dev/`); at release a script copies it to `V0_1_17/` and renames the namespace | the working copy lives at `V0_1_18/`; a new cycle starts by copying it to `V0_1_19/` | the released state is a tag; later versions require it as a dependency | generated code of released versions is not committed; the build makes it from `daml/dars/` |
+| History and PR diffs | continuous on `Dev/` | each cycle starts with a large copy; history is cut | continuous | as A or B for the summaries |
+| What gets copied | proved, finished files | files about to change | nothing | summaries only |
+| Works in Lean | yes | yes | **no**: two versions of a package have the same module names, and Lake cannot load a package twice | yes, needs the generator in the Lean build |
+| Tie to the shipped DAR | CI regenerates from the released DAR and compares | same | same | by construction |
+
+- C fails on module names unless the namespace already carries the version, which makes it B.
+- D is the strongest tie to the artefact and can be added to A later; it only concerns the
+  generated files. The summaries and their proofs must be kept as source either way.
+- Compiled Lean files are not an option for keeping a version: they are specific to a Lean
+  release.
+
+**Recommendation.** A, with a script:
+
+```
+lean/
+  Dev/Gen/…          generated in place on every PR
+  Dev/Summary/…      specs, summaries and proofs; proof debt allowed between releases
+  Dev/Upcast.lean    generated: from the last release to Dev
+  V0_1_17/{Gen,Summary,Upcast}/…   frozen; exists only for vetted versions
+  Props/…            invariants, abstraction, refinement statements; over Dev's templates
+  Proofs/…           refinement per vetted version; compatibility
+```
+
+`freeze 0.1.18` requires an empty debt list, copies `Dev/{Gen,Summary,Upcast}` to `V0_1_18/` with
+the namespace renamed, checks that `V0_1_18/Gen` equals what the generator produces from the
+released DAR, and builds. Nothing needs repair because of the copy: it is a snapshot of proved
+files, and `Dev/` continues as the next version with its `Upcast` now starting from `V0_1_18`.
+When a version is no longer vetted, its directory and its refinement proof are deleted.
+
+Two caveats:
+
+- A frozen version is not untouched forever. A Lean upgrade or a change to the builtin library
+  can break its proofs, since everything builds with one toolchain. The cost is bounded by the
+  number of vetted versions and by summaries depending only on the builtin library's spec lemmas.
+- A frozen version imports the frozen versions of the packages it depends on, as its DAR names
+  them. Packages that never change (the token-standard APIs, the Daml standard library of an SDK)
+  are generated once, in the shared repository.
 
 ### The language changes (new LF version)
 

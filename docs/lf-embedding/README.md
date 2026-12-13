@@ -60,7 +60,10 @@ hand-written mirror by a generated one, and what to try first.
 6. **Let the proofs follow the code.** While a version is in development its DAR changes with
    every PR, so the generated Lean must not depend on the package id and is regenerated in place.
    A PR may leave proofs open, never statements; CI lists the open proofs; a release requires
-   none.
+   none. Specs and summaries sit in one hand-owned file per Daml module, next to the generated
+   one. At release a script copies the working copy to a versioned directory; that snapshot is
+   kept while the version is vetted
+   ([layout](background.md#file-layout-and-what-is-frozen-at-a-release)).
    ([background §3](background.md#3-changes-to-the-source-and-proofs-that-survive-them))
 
 7. **Handle upgrades once, in the ledger model.** The ledger state holds contracts as untyped

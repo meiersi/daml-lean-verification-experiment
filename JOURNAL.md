@@ -1096,3 +1096,16 @@ Small nit: the 'Sidequest.' prefix in the verso proofs is confusing for readers.
   chosen at interface exercises. Listed in the document. Nothing is
   formalised yet.
 - **Awaiting review:** the revised sections 3 and 6 and README points 5 to 7.
+
+### 2026-12-13: file layout and freezing a released version
+
+- **Asked (maintainer).** Present the options, and a recommendation, for the
+  layout of the spec files and for how hand-owned spec and proof files are
+  snapshotted at a release, which the document had left open.
+- **Done.** New subsection "File layout, and what is frozen at a release" in
+  `docs/lf-embedding/background.md`, section 3, and a sentence in README
+  point 6. Recommended: summaries in one file per Daml module beside the
+  generated one; a fixed `Dev/` working copy, copied by a script to a
+  versioned directory at release. A git tag plus Lake dependency does not
+  work: two versions of a package share module names.
+- **Awaiting review:** the layout recommendation.
