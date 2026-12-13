@@ -1612,3 +1612,15 @@ Small nit: the 'Sidequest.' prefix in the verso proofs is confusing for readers.
   licence; steps 1.1 to 1.6 do not depend on building damlc.
   `AGENTS.template.md`: rules for a public branch, vendored Daml and
   upstream. `START.md`, `README.md`, `background.md` follow.
+
+### 2026-12-13: Canton reference is what `daml` pins; no ceremony for the branch
+
+- **Decided (maintainer).** Use the most recent commit of `daml` and the
+  Canton version it pins. Commit in the maintainer's name and optimise for
+  the delivery of the proof of concept; no concern about the branch being
+  public.
+- **Done.** `docs/lf-embedding/`: the Canton reference is the version in
+  `sdk/canton/canton_version.bzl` of the branch (currently a snapshot of
+  commit `ef9dd45c`, present in `canton-private`), which replaces the
+  earlier pin `3965e3f`; the rules for a public branch are replaced by a
+  short one on speed.

@@ -49,9 +49,9 @@ problem, and say which. Paths below are relative to that directory.
 ## Semantics
 
 - **Canton's Daml-LF engine is the reference** for what Daml code does: `community/daml-lf` in
-  `canton-private`, at commit `3965e3f44d0824832b364c99774114b6ce7ef3ed`. When the behaviour of a
-  builtin, a conversion or an `Update` is in doubt, read the engine and cite file and line next to
-  the Lean definition; where it can be run, run it.
+  `canton-private`, at the Canton version that `daml` pins (`sdk/canton/canton_version.bzl`).
+  When the behaviour of a builtin, a conversion or an `Update` is in doubt, read the engine and
+  cite file and line next to the Lean definition; where it can be run, run it.
 - The Daml-LF specification lags behind LF 2.x. Use it and the ledger-model documentation for
   structure and vocabulary, not as the authority.
 - `LedgerModel` is the declarative ledger model. Its definitions are the maintainer's; if a
@@ -78,13 +78,11 @@ Ask, and wait for permission, before downloading a release: of a tool (a Lean to
 an SDK) or of Splice's DARs. Write down how each tool was set up, so that the setup can be
 repeated.
 
-## A public branch
+## Speed
 
-The branch is meant to be shared with open-source contributors. Nothing private goes into it.
-`CONTRIBUTING.md` and `AI_POLICY.md` at the root of the repository apply: files carry the
-copyright header, and every change is small and explained enough for a named person to answer
-for it. Do not rebase onto or merge upstream `main` on your own; say when the branch has fallen
-too far behind.
+This is a proof of concept: optimise for getting it delivered. Commit in the maintainer's name,
+as the workspace's rules say, with no extra ceremony. Do not rebase onto or merge upstream `main`
+on your own; say when the branch has fallen too far behind.
 
 ## The journal
 

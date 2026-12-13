@@ -44,16 +44,12 @@ Repositories are named as they sit under the workspace's `repos/` directory.
 | The Lean build | a Lake package in the new directory, **to the side of Bazel** | The gate script calls `lake` itself. Put Lean under Bazel only if that turns out to be easy; do not spend a phase on it. |
 | The Daml of phases 1 to 3 | vendored into the new directory, changed where required | Each example has a `SOURCE.md` next to its code: where it came from (repository, commit, path) and every change made to it, with the reason. |
 | The Daml of phases 4 to 6 | the DARs of Splice's releases, as published (the Splice repository keeps them under `daml/dars/`) | Not vendored and not changed: the proofs are about what ships. Large generated Lean is produced by the gate, not checked in. |
-| The reference for semantics | `canton-private` at commit `3965e3f44d0824832b364c99774114b6ce7ef3ed`, directory `community/daml-lf` | Read only. Cite it as path and line at that commit. `daml` itself pins a Canton release (`sdk/canton/canton_version.bzl`) for its tests; note the difference where it matters. |
+| The reference for semantics | the Canton version that the branch's `daml` pins (`sdk/canton/canton_version.bzl`; at the time of writing a snapshot of commit `ef9dd45c`), directory `community/daml-lf`. Read its source in `canton-private` at that commit | Read only. It is also the engine that `daml`'s own tests run, so the code read and the code run agree. |
 
-**The branch is meant to be public.** Write it for a contributor who was not there: nothing
-private goes in (no content of private repositories beyond what the table below marks, no
-internal data), `daml`'s `CONTRIBUTING.md` and `AI_POLICY.md` apply, and files carry the
-repository's copyright header. Commits are small and explained, because a named person has to be
-able to answer for every line when the work is proposed upstream.
-
-**Keeping up with upstream.** The branch will fall behind `main`. Do not rebase or merge on your
-own; say when it starts to hurt, and the maintainer decides.
+**Optimise for the speed of the proof of concept.** Commit in the maintainer's name, as the
+workspace's rules say; the maintainer stands behind the code and can open-source all of it. No
+extra ceremony for the branch being public. The branch will fall behind `main`: do not rebase or
+merge on your own; say when it starts to hurt.
 
 Once these documents are copied to the branch (step 0.2), that copy is the one to maintain.
 
@@ -126,7 +122,7 @@ there is anything to prove. Keep it minimal; every later phase adds to the gate 
 | 0.3 Tools | Make these work from a fresh shell: a Lean toolchain of 4.36 or later (the ledger model needs it; 4.35.0 is installed under `~/.elan`); a JDK (Daml Script tests need one; none is installed); `dpm` (installed at `~/.dpm/bin/dpm`, not on the path). Path changes go into `/etc/sandbox-persistent.sh`; write the steps down in the new directory so that they can be repeated. **Before downloading a release (a toolchain, a JDK, an SDK), ask, and wait for permission.** | `lean`, `java` and `dpm` run from a fresh shell; an empty Daml package builds and its empty test suite passes. |
 | 0.4 The proof of concept, on the new Lean | Port `poc/VcgenPoc.lean` from Lean 4.35 to the chosen version. | It builds; the journal says what had to change. This is a first measure of how fast `vcgen` moves. |
 | 0.5 Build damlc | Build damlc from source on the branch (the repository has a Nix-based `dev-env`; `nix` is installed, `bazel` and `ghc` are not on the path). Downloads need permission, as in 0.3. | The built damlc compiles the empty Daml package of 0.3, or the journal says exactly where the build stops. Steps 1.1 to 1.6 do not need it: they can use the damlc that `dpm` installs. |
-| 0.6 An engine oracle | Find out how to obtain, from a Daml Script run, the transactions the engine produced, as trees of nodes with their arguments and parties. Record the command, and which engine version it runs: neither the SDK's engine nor the Canton release that `daml` pins is the reference commit, so note the difference. | One script's transactions are in a file. If no way is found, say so; the worked transactions of the ledger-model documentation then serve as the first oracle. |
+| 0.6 An engine oracle | Find out how to obtain, from a Daml Script run, the transactions the engine produced, as trees of nodes with their arguments and parties. Record the command, and which engine version it runs; if it is not the Canton version that `daml` pins, note the difference. | One script's transactions are in a file. If no way is found, say so; the worked transactions of the ledger-model documentation then serve as the first oracle. |
 | 0.7 Gate | Write `check.sh` in the new directory, with what exists so far: the Lean build without warnings; `sorry` only where the proof-debt file lists it; the Daml build and tests. | It passes on the directory as it is, and fails when a `sorry` is added to a definition. |
 
 Steps 0.5 and 0.6 are spikes: they find out early whether two things the plan relies on are

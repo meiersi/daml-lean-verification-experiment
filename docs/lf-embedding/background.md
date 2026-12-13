@@ -600,7 +600,7 @@ still titled "Daml-LF 1 specification" and lacks parts of LF 2.x (section 3), so
 but not decide. In practice:
 
 - each hand-written builtin and each rule of the Lean ledger model cites the engine code it
-  follows, at a pinned Canton commit (the plan names it);
+  follows, at the Canton version that `daml` pins;
 - the same scripts run through the engine and through the Lean model, and the transactions are
   compared node by node (differential testing, as Cedar does).
 

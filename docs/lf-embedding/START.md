@@ -43,7 +43,7 @@ now? When the two pull apart, take the small step and write down what it leaves 
 | `SupplyModel.lean`, `OwnershipModel.lean` (in `daml-lean-verification-experiment`: `SpliceLean/Sidequest/`) | The two abstract models: the property statements to prove refinements of. The supply model is proposed, the ownership model agreed; neither has been proved against code. |
 | `Refinement.lean`, same directory | What "refines" means: a proposal, awaiting review. |
 | `dar-distribution-design`, `lean/LedgerModel/` | A Lean formalisation of the ledger model of the Canton documentation. Its types describe transactions; its notion of a valid ledger is a check on ours. |
-| `canton-private` at commit `3965e3f44d0824832b364c99774114b6ce7ef3ed`, `community/daml-lf` | Canton's Daml-LF engine: the reference for what Daml code does. |
+| `canton-private`, `community/daml-lf`, at the Canton version that `daml` pins | Canton's Daml-LF engine: the reference for what Daml code does. |
 | `daml` | The compiler. **All of the work is built on one branch of it**: the generator inside damlc, the Lean libraries, the examples and the proofs in a directory of their own. It also holds the first examples. |
 
 Repositories are named as they sit under the workspace's `repos/` directory.
@@ -66,8 +66,8 @@ has a table of the few parts worth a look, and why.
    when" cannot be met. Say what you found; do not work around it.
 
 You work in a workspace with several repositories under `repos/`; its own instructions govern
-git and how work is handed back. The work lives on one branch of `daml`, which is meant to be
-shared with open-source contributors, so nothing private goes into it. The early examples are
+git and how work is handed back. The work lives on one branch of `daml`, and is a proof of
+concept: optimise for getting it delivered. The early examples are
 there to find the way of working and to become the generator's tests; the proofs of Splice's
 packages will end up next to their Daml code. Ask before downloading a release of a tool or of
 Splice's DARs. Nothing else needs asking before starting.

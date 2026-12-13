@@ -87,7 +87,7 @@ The properties to prove are refinements of two abstract models (`SupplyModel.lea
    ([background §3](background.md#a-version-is-released-and-the-next-one-upgrades-it))
 
 8. **Check the model from two sides.** Canton's Daml-LF engine is the reference for semantics
-   (`canton-private`, at the commit pinned in the plan):
+   (at the version that `daml` pins):
    run the same tests through the generated Lean and through the engine and compare the
    transactions. The Daml-LF spec has not kept up with LF 2.x and serves as inspiration only.
    Independently, prove that every ledger the Lean model can reach is valid in the sense of the
