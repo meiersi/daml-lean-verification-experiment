@@ -1248,3 +1248,41 @@ Small nit: the 'Sidequest.' prefix in the verso proofs is confusing for readers.
 - **Gate.** `scripts/check.sh --no-daml` green; `dpm test` still cannot run
   here. No Daml changed.
 - **Awaiting review:** the revised model, and the four points above.
+
+### 2026-12-13: the ownership model as core plus four mechanisms (REVIEW POINT)
+
+- **Asked.** Separate models for preapprovals, transfer offers, fixed
+  settlement and iterated settlement. Constraints: DvP holds only within one
+  registry; V1 allocations are not needed to receive; keep it simple and
+  intuitive.
+- **Done.** `SpliceLean/Sidequest/OwnershipModel.lean`, restructured:
+  - *One model per registry*, not per instrument: balances are keyed by
+    party and instrument, so a fixed settlement can swap instruments of the
+    same registry atomically. Instruments are ids; the admin is the model's.
+  - *A core and four mechanisms*, each its own step relation, joined by
+    `Step`: `CoreStep` (`mint`, `burn`, `seize`), `PreapprovalStep`
+    (`preapprove`, `cancel`, `transfer`), `OfferStep` (`offer`, `accept`,
+    `cancel`), `FixedStep` (`allocate`, `cancel`, `settle`) and
+    `IteratedStep` (`fund`, `cancel`, `settle`). Each touches only the
+    balances and its own field of `State`.
+  - *Fixed settlement* mirrors V1: an allocation is one exact `Leg` of a
+    settlement
+    (`_refs/splice/token-standard/splice-api-token-allocation-v1/daml/Splice/Api/Token/AllocationV1.daml`
+    L52-L69), allocated by its sender only; an executor settles a set of
+    allocated legs of one settlement exactly and together.
+  - *Iterated settlement* is the previous `allocated`: funding per
+    settlement, owner and instrument, from which executors move amounts to
+    receivers they choose, repeatedly.
+  - The example is now a DvP: alice's USD for bob's GLD, settled by carol.
+- **Decided, to confirm.**
+  1. `mint` stays open to anybody (the supply lens restricts it). So in this
+     lens a preapproval protects nothing for the receiver yet; it documents
+     how the owner's direct transfers work. Restricting `mint` would make it
+     an inflow guarantee, at the cost of re-deriving supply here.
+  2. Preapprovals are per receiver and instrument, with no provider or
+     expiry; the receiver or the admin cancels them.
+  3. Iterated funding has no receiver sides: V2's netting is the executors'
+     choice of legs within the funding.
+- **Gate.** `scripts/check.sh --no-daml` green; `dpm test` still cannot run
+  here. No Daml changed.
+- **Awaiting review:** the restructured model and the three points above.
