@@ -29,7 +29,7 @@ in `DetailedOwnershipModel.lean`.
 * `undelegate`: the admin, the owner or an executor returns part of a
   delegation (withdraw, cancel, reject);
 * `seize`: the admin debits any balance (Amulet: expiring dust; the DA
-  registry: `Holding_ForceTransfer`).
+  registry: `Holding_ForceTransfer`), only in models with `seizure`.
 -/
 
 namespace Ownership
@@ -65,54 +65,66 @@ def credit {α : Type} [DecidableEq α] (f : α → Decimal) (k : α) (a : Decim
   fun k' => if k' = k then f k' + a else f k'
 
 /-- One step of the model for the instrument administered by `admin`: from
-the first state to the last, taken by the party in the middle.
+the first state to the last, taken by the party in the middle. `seizure`
+says whether the admin may seize holdings, so that each refinement theorem
+shows whether its registry needs it.
 Model: the ownership model of the sidequest -/
-inductive Step (admin : Party) : State → Party → State → Prop
-  /-- Anybody credits `a` to party `q`. -/
+inductive Step (admin : Party) (seizure : Bool) : State → Party → State → Prop
+  /-- Anybody credits `a` to party `q`.
+  For example: receiving a transfer, claiming rewards, a mint. Who may
+  create value is the supply lens's question, so credits are free here. -/
   | credit (s : State) (p q : Party) (a : Decimal) (ha : 0 ≤ a) :
-      Step admin s p { s with balance := credit s.balance q a }
-  /-- Party `p` debits `a` from its own balance; e.g., for a burn or to transfer to another party.
-
-  Question: how would the refinement proof look for an amulet transfer that mints some coupons, transfers to multiple parties, and returns change to the owner?
-
-  -/
+      Step admin seizure s p { s with balance := credit s.balance q a }
+  /-- Party `p` debits `a` from its own balance.
+  For example: a burn, or, followed by `credit`s, a transfer. An Amulet
+  transfer by `p` with reward coupons `c` and outputs `oₖ` to receivers `rₖ`
+  is `credit p c`, `debit p (Σ oₖ)`, then `credit rₖ oₖ` for each `k`: the
+  archived inputs and the change are `p`'s on both sides, so they cancel. -/
   | debit (s : State) (p : Party) (a : Decimal) (ha : 0 ≤ a) (hle : a ≤ s.balance p) :
-      Step admin s p { s with balance := credit s.balance p (-a) }
-  /-- Owner `o` allocates funds `a` to the executors of settlement `i`. -/
-  | allocate (s : State) (o : Party) (i : Settlement) (a : Decimal) (ha : 0 ≤ a) :
-      Step admin s o { s with delegated := credit s.delegated (i, o) a }
+      Step admin seizure s p { s with balance := credit s.balance p (-a) }
+  /-- Owner `o` delegates control over `a` to the executors of settlement `i`.
+  For example: an allocation for `i`, or a transfer offer, which delegates
+  to its receiver as the only executor. The owner may still spend the
+  amount itself; then the delegation cannot be used. -/
+  | delegate (s : State) (o : Party) (i : Settlement) (a : Decimal) (ha : 0 ≤ a) :
+      Step admin seizure s o { s with delegated := credit s.delegated (i, o) a }
   /-- An executor of `i` debits `a` from owner `o`, within what `o`
-  delegated to `i`. -/
-  | settleAllocation (s : State) (p o : Party) (i : Settlement) (hp : p ∈ i.executors)
+  delegated to `i`.
+  For example: settling a batch (followed by `credit`s to the receivers),
+  or accepting an offer (followed by a `credit` to the receiver). -/
+  | spend (s : State) (p o : Party) (i : Settlement) (hp : p ∈ i.executors)
       (a : Decimal) (ha : 0 ≤ a) (hle : a ≤ s.delegated (i, o)) (hbal : a ≤ s.balance o) :
-      Step admin s p { balance := credit s.balance o (-a),
-                       delegated := credit s.delegated (i, o) (-a) }
+      Step admin seizure s p { balance := credit s.balance o (-a),
+                               delegated := credit s.delegated (i, o) (-a) }
   /-- The admin, the owner or an executor returns `a` of what `o` delegated
-  to `i`. -/
-  | cancelAllocation (s : State) (p o : Party) (i : Settlement)
+  to `i`.
+  For example: withdrawing or cancelling an allocation; withdrawing or
+  rejecting an offer; the admin expiring either. -/
+  | undelegate (s : State) (p o : Party) (i : Settlement)
       (hp : p = admin ∨ p = o ∨ p ∈ i.executors)
       (a : Decimal) (ha : 0 ≤ a) (hle : a ≤ s.delegated (i, o)) :
-      Step admin s p { s with delegated := credit s.delegated (i, o) (-a) }
-  /-- The admin debits `a` from party `q`'s balance.
-
-  Add qualification that whether seizure is allowed/used is visible in the refinement thoerem.
-
-  -/
-  | seize (s : State) (q : Party) (a : Decimal) (ha : 0 ≤ a) (hle : a ≤ s.balance q) :
-      Step admin s admin { s with balance := credit s.balance q (-a) }
+      Step admin seizure s p { s with delegated := credit s.delegated (i, o) (-a) }
+  /-- The admin debits `a` from party `q`'s balance, if the model allows
+  seizure.
+  For example: Amulet's DSO expiring dust; the DA registry's
+  `Holding_ForceTransfer` (followed by a `credit` to the registrar). -/
+  | seize (s : State) (hs : seizure = true) (q : Party) (a : Decimal) (ha : 0 ≤ a)
+      (hle : a ≤ s.balance q) :
+      Step admin seizure s admin { s with balance := credit s.balance q (-a) }
 
 /-- The states reachable from `State.init` by steps of any parties.
 Model: the ownership model of the sidequest -/
-inductive Reachable (admin : Party) : State → Prop
-  | init : Reachable admin State.init
-  | step {s s' : State} {p : Party} : Reachable admin s → Step admin s p s' → Reachable admin s'
+inductive Reachable (admin : Party) (seizure : Bool) : State → Prop
+  | init : Reachable admin seizure State.init
+  | step {s s' : State} {p : Party} :
+      Reachable admin seizure s → Step admin seizure s p s' → Reachable admin seizure s'
 
-/-- Not vacuous: alice holds 5 and delegates 3 to carol's settlement; carol
-spends them and credits bob. -/
-example : ∃ s, Reachable "reg" s ∧
+/-- Not vacuous, without seizure: alice holds 5 and delegates 3 to carol's
+settlement; carol spends them and credits bob. -/
+example : ∃ s, Reachable "reg" false s ∧
     s.balance "alice" = 2 ∧ s.balance "bob" = 3 ∧ s.delegated (⟨["carol"], "trade"⟩, "alice") = 0 := by
   have h1 := Reachable.step Reachable.init
-    (Step.credit (admin := "reg") State.init "reg" "alice" 5 (by grind))
+    (Step.credit (admin := "reg") (seizure := false) State.init "reg" "alice" 5 (by grind))
   have h2 := Reachable.step h1 (Step.delegate _ "alice" ⟨["carol"], "trade"⟩ 3 (by grind))
   have h3 := Reachable.step h2 (Step.spend _ "carol" "alice" ⟨["carol"], "trade"⟩ (by simp) 3
     (by grind) (by simp [credit, State.init]; grind) (by simp [credit, State.init]; grind))

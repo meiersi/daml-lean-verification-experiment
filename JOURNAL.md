@@ -1379,3 +1379,30 @@ Small nit: the 'Sidequest.' prefix in the verso proofs is confusing for readers.
 - **Gate.** `scripts/check.sh --no-daml` green; `dpm test` still cannot run
   here. No Daml changed.
 - **Awaiting review:** the high-level model and the four points above.
+
+### 2026-12-13: the high-level ownership model, commented; seizure as a parameter (REVIEW POINT)
+
+- **Review** (commit `0d0773d`, plus chat): allocation names for the
+  delegation steps, "with a grain of salt: perhaps the delegation option is
+  the better one"; how does an Amulet transfer with coupons, several
+  receivers and change refine the model; make visible in the refinement
+  theorem whether seizure is allowed; add brief inline comments so that
+  each step reads on its own.
+- **Done** in `SpliceLean/Sidequest/OwnershipModel.lean`:
+  - Kept the delegation names `delegate`, `spend`, `undelegate`; each
+    step's comment now names the token-standard actions it stands for
+    (allocations, offers, settlement, withdraw, cancel, reject, expire).
+  - Every step's docstring has a "For example" line.
+  - `Step` and `Reachable` take `seizure : Bool`; `seize` needs
+    `seizure = true`. A refinement theorem for a registry without seizure
+    (TestTokenV1, Circle's stablecoin, as far as the supply proofs went) is
+    then stated against `Step admin false`.
+  - The Amulet question is answered on `debit`: a transfer by `p` with
+    coupons `c` and outputs `oₖ` to `rₖ` is `credit p c`, `debit p (Σ oₖ)`,
+    then `credit rₖ oₖ`. Inputs and change are `p`'s on both sides of the
+    commit, so they cancel; the credit comes first so that the debit is
+    covered.
+- **Gate.** `scripts/check.sh --no-daml` green; `dpm test` still cannot run
+  here. No Daml changed.
+- **Awaiting review:** the comments, the `seizure` parameter, and the
+  names.
