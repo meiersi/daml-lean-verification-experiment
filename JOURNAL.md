@@ -1406,3 +1406,27 @@ Small nit: the 'Sidequest.' prefix in the verso proofs is confusing for readers.
   here. No Daml changed.
 - **Awaiting review:** the comments, the `seizure` parameter, and the
   names.
+
+### 2026-12-13: ownership model steps by several parties; seizure parameter undone (REVIEW POINT)
+
+- **Review** (commit `9c697be`): undo the `seizure` parameter (better in a
+  lower-level model or handled in the refinement); use the brief
+  "…; e.g., …" style for step comments; steps need several acting parties,
+  as a settlement's executors act jointly.
+- **Done** in `SpliceLean/Sidequest/OwnershipModel.lean`:
+  - `seizure` removed; `seize` is an ordinary step again.
+  - Step comments shortened to one sentence with examples each.
+  - `Step admin s ps s'` is taken by a list of parties `ps` acting
+    together. `debit`, `delegate` need the owner in `ps`; `seize` the admin;
+    `spend` all executors (`Executes ps i`: at least one executor, all in
+    `ps`, as V2 requires non-empty executors,
+    `_refs/splice/token-standard/splice-token-standard-utils/daml/Splice/TokenStandard/Utils/Internal/Allocations.daml`
+    L210-L212); `undelegate` the admin, the owner, or all executors.
+  - The example's settlement has two executors, carol and dave.
+- **For the refinement.** The acting parties of a commit become its
+  submitters (`actAs`). Under D9 (single requester, DEVIATIONS.md) the Lean
+  ledger model has one, so there joint executors can only be a single
+  executor; the informal proofs can use upstream's multi-party submissions.
+- **Gate.** `scripts/check.sh --no-daml` green; `dpm test` still cannot run
+  here. No Daml changed.
+- **Awaiting review:** the multi-party steps.
