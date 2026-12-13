@@ -1120,3 +1120,22 @@ Small nit: the 'Sidequest.' prefix in the verso proofs is confusing for readers.
   for a callee with borrowed authority (F4) unless footprints are indexed by
   authority. Assessment: keep effect summaries as the statement, consider
   separation logic as a proof technique only.
+
+### 2026-12-13: the steps, restructured into phases (REVIEW POINT)
+
+- **Asked (maintainer).** The first steps lacked an iteration on a much
+  smaller model that test-drives the whole pipeline before scale, and they
+  mixed building the generator and the first proofs with fitting in
+  upgrades. Restructure them incrementally, for a less experienced engineer;
+  an example from cf-docs or the Daml repo may serve.
+- **Done.** `docs/lf-embedding/plan.md`: five phases, one new difficulty
+  each. Phase 1 takes `SimpleAsset` (the ledger-model documentation's
+  example, `daml/sdk/docs/source/overview/explanations/ledger-model/daml/`,
+  shown in cf-docs' ledger-model pages) through the whole pipeline; phase 2
+  adds `SimpleDvP`; phase 3 fits in upgrades on `SimpleAsset`, following
+  cf-docs' "Writing your first upgrade"; phase 4 is scale; phase 5 Amulet.
+  The README's first steps and section 7 of the background now point there.
+- **Decided on the way.** Upgrades come before scale, because they change
+  the ledger model and that is cheapest while the model is small. In each
+  phase the target Lean is written by hand before the generator produces it.
+- **Awaiting review:** the plan.

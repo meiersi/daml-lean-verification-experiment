@@ -143,9 +143,9 @@ it works for packages we have no source for, and templates are first-class. Two 
 from the higher levels as *annotations*, which cannot change the meaning: source locations (LF
 keeps them per definition and on expressions), and class reconstruction.
 
-L3 becomes the better choice if the coverage PoC (section 7) shows that class reconstruction from
-LF is lossy for real code. Decide after that PoC; the monad, the `Update` stack and the builtin
-library are the same either way.
+L3 becomes the better choice if the coverage measurement ([plan.md](plan.md), step 4.2) shows
+that class reconstruction from LF is lossy for real code. Decide after it; the monad, the
+`Update` stack and the builtin library are the same either way.
 
 A trust point in favour of reading the DAR: whatever the level, the differential tests run the
 compiled DAR on the engine. Generating from L5 makes the compiler irrelevant to the argument;
@@ -219,7 +219,7 @@ broke (last row) or a reviewed statement has to change, and both are found withi
 **SDK bumps** are the same problem at scale: the LF of unchanged source can change (simplifier,
 dictionary encoding). Specs confine the damage to spec proofs of the functions whose LF changed.
 This is the cost of generating from the DAR instead of from a higher level (section 2), and one of
-the things the upgrade PoC should measure.
+the things step 4.4 of the plan measures.
 
 ### A version is released, and the next one upgrades it
 
@@ -536,7 +536,7 @@ in one important way.
 **Assessment.** D and C say the same thing; they differ in who does the bookkeeping. Keep the
 effect summary as the *statement* of a choice spec: it is data, it is what the layers above
 consume, and it reads like the transaction a Daml developer knows. Treat separation logic as a
-possible *proof technique* for deriving summaries, if the PoC shows that the bookkeeping for
+possible *proof technique* for deriving summaries, if phase 2 of the plan shows that the bookkeeping for
 nested exercises is the expensive part and `grind` over lists does not handle it. Do not adopt it
 before the authority question has an answer.
 
@@ -586,28 +586,13 @@ Proof checks the code against the spec; these check the spec.
 4. Specs in Lean first; annotations in Daml once the shapes have settled.
 
 What is not known is how stable effect summaries are under real code changes, and how large they
-get for Amulet's choices (fees, rewards, expiry). The PoC compares A, C and D on the same choices.
+get for Amulet's choices (fees, rewards, expiry). Phase 2 of the plan compares A, C and D on the same choices.
 
-## 7. PoC work that removes the risk
+## 7. Steps
 
-In order of information per effort:
-
-1. **Coverage.** A generator, run on the Amulet DAR with its dependencies. Measure the share of
-   definitions Lean accepts and catalogue the rejects (positivity, universes, generic builtins),
-   and how much of the class structure can be reconstructed from LF. This decides between
-   faithful dictionaries and re-sugared classes, and between LF and GHC Core as the input.
-2. **Fidelity.** Run the TestTokenV1 Daml Script tests through the generated model and compare
-   transaction trees with the engine's.
-3. **Proof ergonomics and spec shape.** Re-prove Stage 1 (`ownership`, `total_supply`) on generated
-   code with `vcgen`, with the choice specs formulated three ways (direct, effect summary,
-   separation logic; section 6). Compare proof size with the hand-written mirror, and in step 4
-   how each formulation survives change. Before proving, replay MainNet history against the
-   supply model.
-4. **Change.** Replay a series of real Splice commits to one package: regenerate after each and
-   measure the diff of the generated Lean and the proof repair, including one SDK bump. Then make
-   an upgrade of TestTokenV1 that adds a field, build the untyped-state ledger model with the
-   typed view (section 3), and prove the supply refinement for the two versions vetted together.
-5. **Scale.** Lean elaboration time for the whole Amulet DAR.
+[plan.md](plan.md) orders the work into phases, from a model of one template to Amulet. The
+measurements this document refers to are made there: the comparison of spec formulations in phase
+2, the upgrade model in phase 3, and coverage, build time and the cost of change in phase 4.
 
 ## Not verified
 
@@ -616,7 +601,8 @@ In order of information per effort:
   sources on GitHub.
 - The PoC covers a toy `Update` without authorization, the action tree, or `exercise`; the
   recursive function in it is defined but nothing is proved about it.
-- How often target code hits the positivity and universe problems is unknown until item 1 runs.
+- How often target code hits the positivity and universe problems is unknown until step 4.2 of
+  the plan runs.
 - That class reconstruction from LF is good enough rests on damlc doing it for data-dependencies;
   I have not tried it on Splice's DARs.
 - I have not checked how much LF expression-level location information survives in a release

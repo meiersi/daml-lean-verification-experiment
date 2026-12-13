@@ -95,21 +95,22 @@ hand-written mirror by a generated one, and what to try first.
 
 ## First steps
 
-Each step removes one of the risks, in order of information per effort
-([background §7](background.md#7-poc-work-that-removes-the-risk)):
+[plan.md](plan.md) has the steps in detail. They go from a very small model to Amulet, with one
+new difficulty per phase, so that what is learned arrives early and cheaply:
 
-1. **Coverage.** Generate Lean for the Amulet DAR and its dependencies; count what Lean rejects
-   and why.
-2. **Fidelity.** Run TestTokenV1's Daml Script tests through the generated Lean and compare with
-   the engine.
-3. **Proofs and specs.** Re-prove this repository's Stage 1 properties on generated code, with
-   the choice specs formulated in the competing ways.
-4. **Change.** Replay real Splice commits and one SDK bump, and measure the repair; then build
-   the untyped-state ledger model and prove the supply refinement across an upgrade.
-5. **Scale.** Build the whole Amulet DAR.
+1. **The whole pipeline on one template.** `SimpleAsset` from the ledger-model documentation, 25
+   lines of Daml: hand-written target, comparison with the engine, first proofs, first generator,
+   CI.
+2. **More of the language.** `SimpleDvP`: nested exercises, type classes, the first
+   standard-library functions. Decides the formulation of the specs.
+3. **Upgrades**, still on `SimpleAsset`: the untyped ledger state and the typed view.
+4. **Scale.** `TestTokenV1`, then coverage, build time, real commit history and a real upgrade of
+   Amulet's packages.
+5. **Amulet**, and a second registry that imports the property definitions.
 
 ## Files
 
+- [plan.md](plan.md): the steps, phase by phase, with what each one teaches and decides.
 - [background.md](background.md): options, facts and sources for each point above, and what was
   not verified.
 - [poc/VcgenPoc.lean](poc/VcgenPoc.lean): the failure monad, a recursive function without a
