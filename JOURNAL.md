@@ -1286,3 +1286,62 @@ Small nit: the 'Sidequest.' prefix in the verso proofs is confusing for readers.
 - **Gate.** `scripts/check.sh --no-daml` green; `dpm test` still cannot run
   here. No Daml changed.
 - **Awaiting review:** the restructured model and the three points above.
+
+### 2026-12-13: ownership model with labelled steps and one allocation mechanism (REVIEW POINT)
+
+- **Review** (commit `659001c`, plus chat): rename the step relations
+  (`MintBurnStep`, allocations); Amulet's preapprovals have a provider who
+  may also cancel; label transitions with the transfer legs they make; fixed
+  and iterated allocations settle together in one batch, and only V1's
+  single-leg execution is separate; iterated settlement should carry the
+  actual legs and net them; drop expiry uniformly; and: how are the core
+  balances connected to the mechanisms?
+- **Done.** `SpliceLean/Sidequest/OwnershipModel.lean`:
+  - *Labels.* Every step is labelled with its `Leg`s. `Step` is the only
+    place balances change: a `MechanismStep` (which keeps balances), then
+    the legs, checked non-negative afterwards. That is the connection asked
+    about: mechanisms decide which legs may happen; legs change balances.
+  - *Accounts.* Legs run between `Account`s: a party's, the mint account or
+    the burn account, as in V2
+    (`_refs/splice/token-standard/splice-token-standard-utils/daml/Splice/TokenStandard/Utils/Internal/Events.daml`
+    L53-L57). Anybody may send from the mint account (`SendsFrom`), so mint
+    offers, mint allocations and minting through a preapproval need no
+    special cases.
+  - *Mint and burn* (`MintBurnStep`): `mint` (to oneself), `burn` (one's
+    own), `seize` (the admin, to the burn account or itself).
+  - *Preapprovals* gain a provider, who may cancel
+    (`_refs/splice/daml/splice-amulet/daml/Splice/AmuletRules.daml` L2164).
+  - *Allocations* (`AllocationStep`), one mechanism: an `Allocation`
+    authorizes legs of which its authorizer is a side, plus optional
+    iteration funding (V2 `AllocationSpecification`). `settle` takes a batch
+    of `Settled` allocations (V2 `FinalizedAllocation`): it makes exactly
+    their legs plus extra legs, each sender side allocated; receiver sides
+    need not be allocated (receipt is implicit in V1, see `upcast` at
+    `_refs/splice/token-standard/splice-token-standard-utils/daml/Splice/TokenStandard/Utils/Internal/Allocations.daml`
+    L529). Balances are checked after all legs, so they net. `executeV1`
+    makes the single leg of one sender's fixed allocation.
+  - No expiry anywhere.
+- **Why `mint` need not repeat the supply rules** (question in chat). Who
+  may mint stays open; only *where* a mint lands is fixed: to the minter
+  itself, or through a mechanism the receiver agreed to (offer, preapproval)
+  or to a settlement. Restricting who mints is what would repeat the supply
+  model (mint rights). My earlier claim was wrong.
+- **Decided, to confirm.**
+  1. *Iteration bound.* Per instrument, what the authorizer sends net in a
+     settlement, plus the funding carried forward, is at most the net
+     sending of its declared legs (if positive) plus its current funding:
+     the executors spend and carry what was reserved, and incoming amounts
+     of the same settlement. To be checked against the implementations.
+  2. *Receiving.* A balance rises only by one's own mint, an accepted offer,
+     a preapproval, or a settlement leg. Settlement legs need no receipt
+     allocation, so settlements can credit anybody.
+  3. *V1 execution* is the executor's step; Daml also needs the sender's and
+     receiver's authority (`allocationControllers`,
+     `_refs/splice/token-standard/splice-api-token-allocation-v1/daml/Splice/Api/Token/AllocationV1.daml`
+     L100-L102), which the model does not require.
+  4. Allocations are cancelled by the admin, the authorizer or an executor.
+- **Not yet exercised:** the example is a DvP of two fixed allocations;
+  there is no example of an iterated settlement or of netting.
+- **Gate.** `scripts/check.sh --no-daml` green; `dpm test` still cannot run
+  here. No Daml changed.
+- **Awaiting review:** the restructured model and the four points above.
